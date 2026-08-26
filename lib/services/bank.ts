@@ -1,0 +1,187 @@
+import { desc, eq, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { bankAccounts, bankTransactions } from "@/db/schema";
+import { toRupiah } from "@/lib/money";
+import { createBalancedJournal } from "@/lib/journals";
+import { recordPayment } from "@/lib/services/invoices";
+import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
+
+function parseSide(raw: string): "CR" | "DB" {
+  const v = raw.trim().toUpperCase();
+  if (v === "CR" || v === "C" || v === "KREDIT" || v === "CREDIT") return "CR";
+  return "DB";
+}
+
+function normalizeDate(raw: string): string | null {
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+
+  const dmy = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (dmy) {
+    const day = dmy[1].padStart(2, "0");
+    const month = dmy[2].padStart(2, "0");
+    let year = dmy[3];
+    if (year.length === 2) year = `20${year}`;
+    return `${year}-${month}-${day}`;
+  }
+
+  const parsed = Date.parse(raw);
+  if (!Number.isNaN(parsed)) {
+    return new Date(parsed).toISOString().slice(0, 10);
+  }
+  return null;
+}
+
+export async function listBankAccounts() {
+  return db.select().from(bankAccounts).orderBy(bankAccounts.name);
+}
+
+export async function listBankTransactions(limit = 100) {
+  return db
+    .select()
+    .from(bankTransactions)
+    .orderBy(desc(bankTransactions.txnDate))
+    .limit(limit);
+}
+
+export async function getUnreconciledCount() {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(bankTransactions)
+    .where(eq(bankTransactions.category, "uncategorized"));
+  return Number(row?.count ?? 0);
+}
+
+export async function importBankTransactions(input: {
+  bankAccountId: string;
+  csv: string;
+}) {
+  if (!input.bankAccountId || !input.csv.trim()) {
+    throw new Error("Missing import data");
+  }
+
+  const lines = input.csv
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let imported = 0;
+  for (const line of lines) {
+    if (/tanggal|date|txn/i.test(line) && /jumlah|amount|mutasi/i.test(line)) {
+      continue;
+    }
+
+    const parts = line.includes("\t")
+      ? line.split("\t")
+      : line.split(",").map((p) => p.replace(/^"|"$/g, ""));
+
+    if (parts.length < 3) continue;
+
+    const txnDateRaw = parts[0]?.trim();
+    const description = parts[1]?.trim() ?? "";
+    const amountRaw = parts[2]?.trim() ?? "0";
+    const sideRaw = parts[3]?.trim() ?? (Number(amountRaw) >= 0 ? "CR" : "DB");
+
+    const txnDate = normalizeDate(txnDateRaw);
+    if (!txnDate) continue;
+
+    const amount = Math.abs(toRupiah(amountRaw));
+    if (amount === 0) continue;
+
+    const side = parseSide(sideRaw);
+    const externalKey = `${input.bankAccountId}|${txnDate}|${side}|${amount}|${description.slice(0, 80)}`;
+
+    try {
+      await db.insert(bankTransactions).values({
+        bankAccountId: input.bankAccountId,
+        txnDate,
+        description,
+        amount,
+        side,
+        category: "uncategorized",
+        externalKey,
+        rawPayload: line,
+      });
+      imported += 1;
+    } catch {
+      // skip duplicates
+    }
+  }
+
+  return { imported };
+}
+
+export async function categorizeBankTransaction(input: {
+  id: string;
+  category:
+    | "invoice_payment"
+    | "transfer"
+    | "fee"
+    | "cogs"
+    | "other"
+    | "interest"
+    | "tax"
+    | "uncategorized";
+  matchedInvoiceId?: string | null;
+}) {
+  await db
+    .update(bankTransactions)
+    .set({
+      category: input.category,
+      matchedInvoiceId: input.matchedInvoiceId || null,
+    })
+    .where(eq(bankTransactions.id, input.id));
+
+  if (input.category === "invoice_payment" && input.matchedInvoiceId) {
+    const txn = await db.query.bankTransactions.findFirst({
+      where: eq(bankTransactions.id, input.id),
+    });
+    if (txn && txn.side === "CR") {
+      await recordPayment({
+        invoiceId: input.matchedInvoiceId,
+        amount: txn.amount,
+        paidAt: txn.txnDate,
+        bankAccountId: txn.bankAccountId,
+        notes: `Matched bank txn ${txn.id}`,
+        createdBy: HERMES_ACTOR_ID,
+      });
+    }
+  }
+
+  if (input.category === "fee" || input.category === "cogs") {
+    const txn = await db.query.bankTransactions.findFirst({
+      where: eq(bankTransactions.id, input.id),
+    });
+    if (txn && txn.side === "DB") {
+      const bank = await db.query.bankAccounts.findFirst({
+        where: eq(bankAccounts.id, txn.bankAccountId),
+      });
+      const bankCode =
+        bank?.code === "BTN"
+          ? "1100-99-0112"
+          : bank?.code === "KAS"
+            ? "1100-99-0111"
+            : "1100-99-0113";
+      const expenseCode =
+        input.category === "fee" ? "7200-99-0112" : "5100-99-0112";
+      try {
+        await createBalancedJournal({
+          entryDate: txn.txnDate,
+          refNumber: txn.description.slice(0, 120),
+          memo: `Bank ${input.category}`,
+          sourceType: "bank_txn",
+          sourceId: txn.id,
+          createdBy: HERMES_ACTOR_ID,
+          lines: [
+            { accountCode: expenseCode, debit: txn.amount, credit: 0 },
+            { accountCode: bankCode, debit: 0, credit: txn.amount },
+          ],
+        });
+      } catch {
+        // COA may be incomplete
+      }
+    }
+  }
+
+  return { ok: true };
+}

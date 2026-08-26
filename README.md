@@ -27,6 +27,7 @@ Required variables:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (same as publishable key, for browser/`@supabase/ssr`)
 - `DATABASE_URL` (pooler)
 - `DIRECT_URL` (direct DB, for migrations)
+- `HERMES_API_KEY` (Bearer token for agent API + MCP; generate with `openssl rand -hex 32`)
 
 2. Install and push schema:
 
@@ -77,7 +78,54 @@ Imports COA, Detail (customers/invoices/payments), and JURNAL vouchers. Prints v
 - `/dashboard/reports` — TB, P&L, project P&L
 - `/dashboard/export` — invoices CSV
 
+## Hermes Agent (MCP)
+
+Hermes connects over a remote MCP server on this app. It never receives `DATABASE_URL` or Supabase secrets—only `HERMES_API_KEY`.
+
+### 1. Generate and set the key
+
+```bash
+openssl rand -hex 32
+```
+
+Put the value in:
+
+- `.env.local` as `HERMES_API_KEY=...`
+- Vercel → Project → Settings → Environment Variables → `HERMES_API_KEY` (Secret, all environments)
+
+Redeploy Vercel after adding the env var.
+
+### 2. Register MCP in Hermes
+
+In Hermes **MCP** / `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  xerv_finance:
+    url: "https://YOUR_VERCEL_APP.vercel.app/api/mcp"
+    headers:
+      Authorization: "Bearer YOUR_HERMES_API_KEY"
+    enabled: true
+    timeout: 180
+```
+
+Reload MCP / restart the Hermes gateway. You should see finance tools such as `list_invoices`, `create_customer`, `get_dashboard_stats`.
+
+### 3. Add the Skill
+
+Copy [`hermes/skills/xerv-finance.md`](hermes/skills/xerv-finance.md) into Hermes **Skills** so the agent always uses MCP for money operations.
+
+### 4. Smoke test
+
+```bash
+curl -H "Authorization: Bearer $HERMES_API_KEY" \
+  https://YOUR_VERCEL_APP.vercel.app/api/agent/reports/dashboard
+```
+
+Also available: `/api/agent/customers`, `/api/agent/invoices`, `/api/agent/bank`, `/api/agent/journals`, `/api/agent/reports`, `/api/agent/export/invoices`.
+
 ## Security notes
 
 - Never commit `.env.local` or service role keys.
 - Rotate keys if they were shared outside a secure channel.
+- Do not put `HERMES_API_KEY` in `NEXT_PUBLIC_*` variables.
