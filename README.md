@@ -107,9 +107,17 @@ mcp_servers:
       Authorization: "Bearer YOUR_HERMES_API_KEY"
     enabled: true
     timeout: 180
+
+# Required when platform_toolsets uses an allowlist (e.g. Telegram only has
+# hermes-telegram). Without this, the model invents REST URLs under /api/mcp/*
+# instead of calling MCP tools.
+platform_toolsets:
+  telegram:
+    - hermes-telegram
+    - mcp-xerv_finance
 ```
 
-Reload MCP / restart the Hermes gateway. You should see finance tools such as `list_invoices`, `create_customer`, `get_dashboard_stats`.
+Reload MCP / restart the Hermes gateway. You should see finance tools such as `list_invoices`, `create_customer`, `get_dashboard_stats`. On Telegram, confirm the toolset `mcp-xerv_finance` is enabled — tools may appear as `mcp_xerv_finance_list_invoices`.
 
 ### 3. Add the Skill
 
