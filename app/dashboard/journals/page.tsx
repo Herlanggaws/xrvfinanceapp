@@ -11,15 +11,14 @@ import {
   isJournalDeletable,
   isJournalReversible,
 } from "@/lib/services/journals";
-import { formatIdr } from "@/lib/money";
 import { AddJournalDialog } from "@/components/add-journal-dialog";
-import { DeleteJournalButton } from "@/components/delete-journal-button";
-import { ReverseJournalButton } from "@/components/reverse-journal-button";
+import { JournalEntryCard } from "@/components/journal-entry-card";
 import {
   JournalsFilters,
-  JournalsPagination,
 } from "@/components/journals-filters";
-import { Badge } from "@/components/ui/badge";
+import { ListPagination } from "@/components/list-pagination";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterSkeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -95,7 +94,7 @@ export default async function JournalsPage({
         <AddJournalDialog accounts={leafAccounts} />
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<FilterSkeleton />}>
         <JournalsFilters
           years={years}
           projects={projects}
@@ -112,96 +111,41 @@ export default async function JournalsPage({
             </span>
           ) : null}
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-3">
           {journals.map((j) => {
-            const debit = j.lines.reduce((s, l) => s + l.debit, 0);
+            const amount = j.lines.reduce((s, l) => s + l.debit, 0);
             const reversalId = reversalMap.get(j.id);
             const showReverse =
               !isJournalDeletable(j.sourceType) &&
               isJournalReversible(j) &&
               !reversalId;
             return (
-              <div
+              <JournalEntryCard
                 key={j.id}
-                className="rounded-md border border-stone-200 p-4"
-              >
-                <div className="mb-2 flex flex-wrap items-start justify-between gap-2 text-sm">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{j.entryDate}</span>
-                      {j.refNumber ? (
-                        <span className="text-stone-500">· {j.refNumber}</span>
-                      ) : null}
-                      {j.sourceType ? (
-                        <Badge
-                          variant={
-                            j.sourceType === "manual" ? "muted" : "default"
-                          }
-                        >
-                          {j.sourceType}
-                        </Badge>
-                      ) : null}
-                    </div>
-                    {j.memo ? (
-                      <p className="text-stone-600">{j.memo}</p>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-col items-end gap-2">
-                    <div className="text-stone-500">
-                      {j.projectLabel ?? "—"} · {formatIdr(debit)}
-                    </div>
-                    {isJournalDeletable(j.sourceType) ? (
-                      <DeleteJournalButton
-                        journalId={j.id}
-                        label={j.refNumber ?? j.memo ?? j.entryDate}
-                      />
-                    ) : null}
-                    {showReverse ? (
-                      <ReverseJournalButton
-                        journalId={j.id}
-                        label={j.refNumber ?? j.memo ?? j.entryDate}
-                      />
-                    ) : null}
-                    {reversalId ? (
-                      <Badge variant="muted">Reversed</Badge>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="space-y-1 text-xs text-stone-600">
-                  <div className="grid grid-cols-[1fr_100px_100px] gap-2 font-medium text-stone-500">
-                    <span>Account</span>
-                    <span className="text-right">Debit</span>
-                    <span className="text-right">Credit</span>
-                  </div>
-                  {j.lines.map((l) => (
-                    <div
-                      key={l.id}
-                      className="grid grid-cols-[1fr_100px_100px] gap-2"
-                    >
-                      <span>
-                        {l.account.code} {l.account.name}
-                      </span>
-                      <span className="text-right">
-                        {l.debit ? formatIdr(l.debit) : ""}
-                      </span>
-                      <span className="text-right">
-                        {l.credit ? formatIdr(l.credit) : ""}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+                entry={j}
+                lines={j.lines}
+                amount={amount}
+                showReverse={showReverse}
+                isReversed={Boolean(reversalId)}
+              />
             );
           })}
           {journals.length === 0 ? (
-            <p className="text-sm text-stone-500">
-              {hasActiveFilters
-                ? "No journals match these filters."
-                : "No journals yet."}
-            </p>
+            <EmptyState
+              title={
+                hasActiveFilters
+                  ? "No journals match these filters."
+                  : "No journals yet."
+              }
+              description={
+                hasActiveFilters
+                  ? "Try adjusting search or filters."
+                  : "Post a manual journal or create an invoice to get started."
+              }
+            />
           ) : null}
           <Suspense fallback={null}>
-            <JournalsPagination
+            <ListPagination
               page={result.page}
               pageSize={pageSize}
               total={total}

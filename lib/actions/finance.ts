@@ -25,23 +25,39 @@ import {
 import { listBankAccounts as listBankAccountsService } from "@/lib/services/bank";
 import { toRupiah } from "@/lib/money";
 
-export async function createCustomerAction(formData: FormData) {
-  await requireUser();
-  await createCustomer({
-    name: String(formData.get("name") ?? ""),
-    notes: String(formData.get("notes") ?? "") || null,
-  });
-  revalidatePath("/dashboard/customers");
+export async function createCustomerAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    await requireUser();
+    await createCustomer({
+      name: String(formData.get("name") ?? ""),
+      notes: String(formData.get("notes") ?? "") || null,
+    });
+    revalidatePath("/dashboard/customers");
+    revalidatePath("/dashboard/invoices");
+    return actionOk();
+  } catch (error) {
+    return actionError(error, "Failed to create customer");
+  }
 }
 
-export async function updateCustomerAction(formData: FormData) {
-  await requireUser();
-  await updateCustomer({
-    id: String(formData.get("id") ?? ""),
-    name: String(formData.get("name") ?? ""),
-    notes: String(formData.get("notes") ?? "") || null,
-  });
-  revalidatePath("/dashboard/customers");
+export async function updateCustomerAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    await requireUser();
+    await updateCustomer({
+      id: String(formData.get("id") ?? ""),
+      name: String(formData.get("name") ?? ""),
+      notes: String(formData.get("notes") ?? "") || null,
+    });
+    revalidatePath("/dashboard/customers");
+    revalidatePath("/dashboard/invoices");
+    return actionOk();
+  } catch (error) {
+    return actionError(error, "Failed to update customer");
+  }
 }
 
 export async function createInvoiceAction(

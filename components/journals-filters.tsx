@@ -2,9 +2,15 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const MONTHS = [
   { value: "1", label: "Jan" },
@@ -20,9 +26,6 @@ const MONTHS = [
   { value: "11", label: "Nov" },
   { value: "12", label: "Dec" },
 ];
-
-const selectClassName =
-  "flex h-10 w-full rounded-md border border-stone-300 bg-white px-3 text-sm";
 
 export function JournalsFilters({
   years,
@@ -98,119 +101,67 @@ export function JournalsFilters({
       </div>
       <div className="space-y-2">
         <Label htmlFor="journal-year">Year</Label>
-        <select
-          id="journal-year"
-          className={selectClassName}
+        <Select
           value={currentYear}
-          onChange={(e) => {
-            const value = e.target.value;
-            pushParams({ year: value === "all" ? "all" : value || null });
-          }}
+          onValueChange={(value) =>
+            pushParams({ year: value === "all" ? "all" : value })
+          }
         >
-          <option value="all">All years</option>
-          {years.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id="journal-year">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All years</SelectItem>
+            {years.map((y) => (
+              <SelectItem key={y} value={String(y)}>
+                {y}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="space-y-2">
         <Label htmlFor="journal-month">Month</Label>
-        <select
-          id="journal-month"
-          className={selectClassName}
-          value={currentMonth}
-          onChange={(e) => pushParams({ month: e.target.value || null })}
+        <Select
+          value={currentMonth || "__all__"}
+          onValueChange={(value) =>
+            pushParams({ month: value === "__all__" ? null : value })
+          }
         >
-          <option value="">All months</option>
-          {MONTHS.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id="journal-month">
+            <SelectValue placeholder="All months" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All months</SelectItem>
+            {MONTHS.map((m) => (
+              <SelectItem key={m.value} value={m.value}>
+                {m.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="space-y-2">
         <Label htmlFor="journal-project">Project</Label>
-        <select
-          id="journal-project"
-          className={selectClassName}
-          value={currentProject}
-          onChange={(e) => pushParams({ project: e.target.value || null })}
+        <Select
+          value={currentProject || "__all__"}
+          onValueChange={(value) =>
+            pushParams({ project: value === "__all__" ? null : value })
+          }
         >
-          <option value="">All projects</option>
-          <option value="Unassigned">Unassigned</option>
-          {projects.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
-  );
-}
-
-export function JournalsPagination({
-  page,
-  pageSize,
-  total,
-}: {
-  page: number;
-  pageSize: number;
-  total: number;
-}) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const canPrev = page > 1;
-  const canNext = page < totalPages;
-
-  function goTo(nextPage: number) {
-    const params = new URLSearchParams(searchParams.toString());
-    if (nextPage <= 1) {
-      params.delete("page");
-    } else {
-      params.set("page", String(nextPage));
-    }
-    const query = params.toString();
-    router.push(query ? `${pathname}?${query}` : pathname);
-  }
-
-  if (total === 0) return null;
-
-  const from = (page - 1) * pageSize + 1;
-  const to = Math.min(page * pageSize, total);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-stone-600">
-      <span>
-        Showing {from}–{to} of {total}
-      </span>
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!canPrev}
-          onClick={() => goTo(page - 1)}
-        >
-          Prev
-        </Button>
-        <span>
-          Page {page} of {totalPages}
-        </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!canNext}
-          onClick={() => goTo(page + 1)}
-        >
-          Next
-        </Button>
+          <SelectTrigger id="journal-project">
+            <SelectValue placeholder="All projects" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All projects</SelectItem>
+            <SelectItem value="Unassigned">Unassigned</SelectItem>
+            {projects.map((p) => (
+              <SelectItem key={p} value={p}>
+                {p}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
     </div>
   );

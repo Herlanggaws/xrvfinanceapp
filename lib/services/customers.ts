@@ -1,9 +1,45 @@
-import { desc, eq } from "drizzle-orm";
+import { and, asc, count, eq, ilike } from "drizzle-orm";
 import { db } from "@/db";
 import { customers } from "@/db/schema";
 
-export async function listCustomers() {
-  return db.select().from(customers).orderBy(desc(customers.createdAt));
+export type ListCustomersInput = {
+  q?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export async function listCustomers(input: ListCustomersInput = {}) {
+  const pageSize = input.pageSize ?? 25;
+  const page = Math.max(1, input.page ?? 1);
+  const offset = (page - 1) * pageSize;
+
+  const conditions = [];
+  if (input.q?.trim()) {
+    conditions.push(ilike(customers.name, `%${input.q.trim()}%`));
+  }
+
+  const whereClause =
+    conditions.length > 0 ? and(...conditions) : undefined;
+
+  const [countRow] = await db
+    .select({ total: count() })
+    .from(customers)
+    .where(whereClause);
+
+  const items = await db
+    .select()
+    .from(customers)
+    .where(whereClause)
+    .orderBy(asc(customers.name))
+    .limit(pageSize)
+    .offset(offset);
+
+  return {
+    items,
+    total: Number(countRow?.total ?? 0),
+    page,
+    pageSize,
+  };
 }
 
 export async function createCustomer(input: {

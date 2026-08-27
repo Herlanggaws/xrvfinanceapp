@@ -1,72 +1,125 @@
-import { desc } from "drizzle-orm";
-import { db } from "@/db";
-import { customers } from "@/db/schema";
-import {
-  createCustomerAction,
-  updateCustomerAction,
-} from "@/lib/actions/finance";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Suspense } from "react";
+import { listCustomers } from "@/lib/services/customers";
+import { AddCustomerDialog } from "@/components/add-customer-dialog";
+import { CustomersFilters } from "@/components/customers-filters";
+import { EditCustomerDialog } from "@/components/edit-customer-dialog";
+import { ListPagination } from "@/components/list-pagination";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterSkeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
-export default async function CustomersPage() {
-  const rows = await db.select().from(customers).orderBy(desc(customers.createdAt));
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function firstParam(value: string | string[] | undefined) {
+  if (Array.isArray(value)) return value[0];
+  return value;
+}
+
+function parsePositiveInt(value: string | undefined) {
+  if (!value) return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : undefined;
+}
+
+function formatDate(value: Date | null) {
+  if (!value) return "—";
+  return value.toISOString().slice(0, 10);
+}
+
+export default async function CustomersPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  const params = await searchParams;
+  const q = firstParam(params.q)?.trim() || undefined;
+  const page = parsePositiveInt(firstParam(params.page)) ?? 1;
+
+  const result = await listCustomers({ q, page, pageSize: 25 });
+  const { items, total, pageSize } = result;
+  const hasActiveFilters = Boolean(q);
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold">Customers</h1>
-        <p className="text-sm text-stone-500">Customer master for invoices</p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Customers</h1>
+          <p className="text-sm text-stone-500">Customer master for invoices</p>
+        </div>
+        <AddCustomerDialog />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Add customer</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={createCustomerAction} className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" name="name" required />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="notes">Notes</Label>
-              <Textarea id="notes" name="notes" />
-            </div>
-            <Button type="submit">Save</Button>
-          </form>
-        </CardContent>
-      </Card>
+      <Suspense fallback={<FilterSkeleton />}>
+        <CustomersFilters />
+      </Suspense>
 
       <Card>
-        <CardHeader>
-          <CardTitle>All customers ({rows.length})</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
+          <CardTitle>All customers</CardTitle>
+          {total > 0 ? (
+            <span className="text-sm font-normal text-stone-500">
+              {total} total
+            </span>
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-4">
-          {rows.map((c) => (
-            <form
-              key={c.id}
-              action={updateCustomerAction}
-              className="grid gap-3 rounded-md border border-stone-200 p-4 md:grid-cols-[1fr_1fr_auto]"
-            >
-              <input type="hidden" name="id" value={c.id} />
-              <Input name="name" defaultValue={c.name} required />
-              <Input name="notes" defaultValue={c.notes ?? ""} placeholder="Notes" />
-              <Button type="submit" variant="secondary">
-                Update
-              </Button>
-            </form>
-          ))}
-          {rows.length === 0 ? (
-            <p className="text-sm text-stone-500">No customers yet.</p>
-          ) : null}
+          {items.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Notes</TableHead>
+                  <TableHead>Updated</TableHead>
+                  <TableHead className="w-[100px]" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell className="font-medium">{c.name}</TableCell>
+                    <TableCell className="text-stone-600">
+                      {c.notes || "—"}
+                    </TableCell>
+                    <TableCell className="text-stone-500">
+                      {formatDate(c.updatedAt)}
+                    </TableCell>
+                    <TableCell>
+                      <EditCustomerDialog customer={c} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <EmptyState
+              title={
+                hasActiveFilters
+                  ? "No customers match these filters."
+                  : "No customers yet."
+              }
+              description={
+                hasActiveFilters
+                  ? "Try a different search term."
+                  : "Add your first customer to start invoicing."
+              }
+            />
+          )}
+          <Suspense fallback={null}>
+            <ListPagination page={result.page} pageSize={pageSize} total={total} />
+          </Suspense>
         </CardContent>
       </Card>
     </div>

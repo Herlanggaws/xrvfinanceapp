@@ -1,10 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { createManualJournalAction } from "@/lib/actions/journals";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Card,
   CardContent,
@@ -53,14 +61,21 @@ export function ManualJournalForm({
 
   const form = (
     <form
-      action={async (fd) => {
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const fd = new FormData(event.currentTarget);
         fd.set("lines", JSON.stringify(lines));
         setPending(true);
         try {
           await createManualJournalAction(fd);
+          toast.success("Journal posted");
           setLines(emptyLines(accounts));
           setEntryDate(todayIsoDate());
           onSuccess?.();
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : "Failed to post journal",
+          );
         } finally {
           setPending(false);
         }
@@ -99,21 +114,25 @@ export function ManualJournalForm({
             key={idx}
             className="grid gap-2 md:grid-cols-[2fr_1fr_1fr_auto]"
           >
-            <select
-              className="h-10 rounded-md border border-stone-300 px-2 text-sm"
+            <Select
               value={line.accountCode}
-              onChange={(e) => {
+              onValueChange={(value) => {
                 const next = [...lines];
-                next[idx] = { ...line, accountCode: e.target.value };
+                next[idx] = { ...line, accountCode: value };
                 setLines(next);
               }}
             >
-              {accounts.map((a) => (
-                <option key={a.code} value={a.code}>
-                  {a.code} — {a.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {accounts.map((a) => (
+                  <SelectItem key={a.code} value={a.code}>
+                    {a.code} — {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Input
               type="number"
               placeholder="Debit"

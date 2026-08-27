@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { bankAccounts, bankTransactions } from "@/db/schema";
 import { toRupiah } from "@/lib/money";
@@ -34,6 +34,58 @@ function normalizeDate(raw: string): string | null {
 
 export async function listBankAccounts() {
   return db.select().from(bankAccounts).orderBy(bankAccounts.name);
+}
+
+export type ListBankTransactionsInput = {
+  status?: "unreconciled" | "reconciled" | "all";
+  bankAccountId?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export async function listBankTransactionsFiltered(
+  input: ListBankTransactionsInput = {},
+) {
+  const status = input.status ?? "all";
+  const pageSize = input.pageSize ?? (status === "reconciled" ? 50 : 25);
+  const page = Math.max(1, input.page ?? 1);
+  const offset = (page - 1) * pageSize;
+
+  const conditions = [];
+  if (status === "unreconciled") {
+    conditions.push(eq(bankTransactions.category, "uncategorized"));
+  } else if (status === "reconciled") {
+    conditions.push(ne(bankTransactions.category, "uncategorized"));
+  }
+  if (input.bankAccountId) {
+    conditions.push(eq(bankTransactions.bankAccountId, input.bankAccountId));
+  }
+
+  const whereClause =
+    conditions.length > 0 ? and(...conditions) : undefined;
+
+  const [countRow] = await db
+    .select({ total: count() })
+    .from(bankTransactions)
+    .where(whereClause);
+
+  const items = await db.query.bankTransactions.findMany({
+    where: whereClause,
+    with: {
+      bankAccount: true,
+      matchedInvoice: { with: { customer: true } },
+    },
+    orderBy: [desc(bankTransactions.txnDate), desc(bankTransactions.createdAt)],
+    limit: pageSize,
+    offset,
+  });
+
+  return {
+    items,
+    total: Number(countRow?.total ?? 0),
+    page,
+    pageSize,
+  };
 }
 
 export async function listBankTransactions(limit = 100) {

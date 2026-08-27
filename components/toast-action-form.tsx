@@ -10,12 +10,14 @@ export function ToastActionForm({
   className,
   children,
   resetOnSuccess = false,
+  onSuccess,
 }: {
   action: (formData: FormData) => Promise<ActionResult>;
   successMessage?: string;
   className?: string;
   children: ReactNode;
   resetOnSuccess?: boolean;
+  onSuccess?: () => void;
 }) {
   const [pending, startTransition] = useTransition();
 
@@ -38,6 +40,7 @@ export function ToastActionForm({
       if (resetOnSuccess) {
         form.reset();
       }
+      onSuccess?.();
     });
   }
 
