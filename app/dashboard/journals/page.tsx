@@ -6,10 +6,15 @@ import {
   listJournalProjectLabels,
   listJournals,
 } from "@/lib/actions/journals";
-import { isJournalDeletable } from "@/lib/services/journals";
+import {
+  findReversalsForEntries,
+  isJournalDeletable,
+  isJournalReversible,
+} from "@/lib/services/journals";
 import { formatIdr } from "@/lib/money";
 import { AddJournalDialog } from "@/components/add-journal-dialog";
 import { DeleteJournalButton } from "@/components/delete-journal-button";
+import { ReverseJournalButton } from "@/components/reverse-journal-button";
 import {
   JournalsFilters,
   JournalsPagination,
@@ -78,6 +83,7 @@ export default async function JournalsPage({
     q || month || project || yearParam === "all" || (year != null && year !== currentYear),
   );
   const { items: journals, total, pageSize } = result;
+  const reversalMap = await findReversalsForEntries(journals.map((j) => j.id));
 
   return (
     <div className="space-y-6">
@@ -109,6 +115,11 @@ export default async function JournalsPage({
         <CardContent className="space-y-4">
           {journals.map((j) => {
             const debit = j.lines.reduce((s, l) => s + l.debit, 0);
+            const reversalId = reversalMap.get(j.id);
+            const showReverse =
+              !isJournalDeletable(j.sourceType) &&
+              isJournalReversible(j) &&
+              !reversalId;
             return (
               <div
                 key={j.id}
@@ -144,6 +155,15 @@ export default async function JournalsPage({
                         journalId={j.id}
                         label={j.refNumber ?? j.memo ?? j.entryDate}
                       />
+                    ) : null}
+                    {showReverse ? (
+                      <ReverseJournalButton
+                        journalId={j.id}
+                        label={j.refNumber ?? j.memo ?? j.entryDate}
+                      />
+                    ) : null}
+                    {reversalId ? (
+                      <Badge variant="muted">Reversed</Badge>
                     ) : null}
                   </div>
                 </div>

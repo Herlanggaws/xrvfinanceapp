@@ -13,6 +13,33 @@ import {
   importBankTransactions,
 } from "@/lib/services/bank";
 
+function formatImportMessage(result: {
+  imported: number;
+  skippedDuplicates: number;
+  skippedInvalid: number;
+}) {
+  const parts: string[] = [];
+  if (result.imported > 0) {
+    parts.push(
+      `Imported ${result.imported} row${result.imported === 1 ? "" : "s"}`,
+    );
+  }
+  if (result.skippedDuplicates > 0) {
+    parts.push(
+      `${result.skippedDuplicates} duplicate${result.skippedDuplicates === 1 ? "" : "s"} skipped`,
+    );
+  }
+  if (result.skippedInvalid > 0) {
+    parts.push(
+      `${result.skippedInvalid} invalid row${result.skippedInvalid === 1 ? "" : "s"} skipped`,
+    );
+  }
+  if (parts.length === 0) {
+    return "No rows imported";
+  }
+  return parts.join(" · ");
+}
+
 export async function importBankTransactionsAction(
   formData: FormData,
 ): Promise<ActionResult> {
@@ -23,11 +50,7 @@ export async function importBankTransactionsAction(
       csv: String(formData.get("csv") ?? ""),
     });
     revalidatePath("/dashboard/bank");
-    return actionOk(
-      result.imported === 0
-        ? "No new rows imported (duplicates may have been skipped)"
-        : undefined,
-    );
+    return actionOk(formatImportMessage(result));
   } catch (error) {
     return actionError(error, "Failed to import bank transactions");
   }

@@ -8,11 +8,13 @@ import {
 } from "@/lib/services/customers";
 import {
   createInvoice,
+  deletePayment,
   exportInvoicesCsv,
   getDashboardStats,
   getInvoice,
   listInvoices,
   recordPayment,
+  updateInvoice,
   voidInvoice,
 } from "@/lib/services/invoices";
 import {
@@ -27,6 +29,7 @@ import {
   getProjectPnl,
   getTrialBalance,
   listRecentJournals,
+  reverseJournalEntry,
 } from "@/lib/services/journals";
 
 function asText(data: unknown) {
@@ -215,14 +218,68 @@ const mcpHandler = createMcpHandler(
       "void_invoice",
       {
         title: "Void invoice",
-        description: "Void an invoice. Confirm with the user before calling.",
+        description:
+          "Void an unpaid invoice and reverse its issue journal. All payments must be removed first. Confirm with the user before calling.",
         inputSchema: z.object({
           invoiceId: z.string().min(1),
         }),
       },
       async ({ invoiceId }) => {
         try {
-          return asText({ invoice: await voidInvoice(invoiceId) });
+          return asText({
+            invoice: await voidInvoice(invoiceId, HERMES_ACTOR_ID),
+          });
+        } catch (error) {
+          return asError(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      "update_invoice",
+      {
+        title: "Update invoice",
+        description:
+          "Update an unpaid, non-voided invoice. Amount or period changes reverse and repost the issue journal.",
+        inputSchema: z.object({
+          invoiceId: z.string().min(1),
+          customerId: z.string().optional(),
+          year: z.number().int().optional(),
+          month: z.number().int().min(1).max(12).optional(),
+          amount: z.number().int().positive().optional(),
+          cost: z.number().int().nonnegative().optional(),
+          notes: z.string().nullable().optional(),
+          completedAt: z.string().nullable().optional(),
+          orderStatus: z.enum(["NEW", "REPEAT"]).optional(),
+          projectCode: z.string().nullable().optional(),
+        }),
+      },
+      async ({ invoiceId, ...input }) => {
+        try {
+          return asText({
+            invoice: await updateInvoice(invoiceId, input, HERMES_ACTOR_ID),
+          });
+        } catch (error) {
+          return asError(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      "delete_payment",
+      {
+        title: "Delete payment",
+        description:
+          "Remove a payment from an invoice, reverse its payment journal, and restore outstanding AR. Confirm with the user before calling.",
+        inputSchema: z.object({
+          paymentId: z.string().min(1),
+        }),
+      },
+      async ({ paymentId }) => {
+        try {
+          return asText({
+            invoice: await deletePayment(paymentId, HERMES_ACTOR_ID),
+          });
         } catch (error) {
           return asError(error);
         }
@@ -383,6 +440,27 @@ const mcpHandler = createMcpHandler(
               ...input,
               createdBy: HERMES_ACTOR_ID,
             }),
+          });
+        } catch (error) {
+          return asError(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      "reverse_journal",
+      {
+        title: "Reverse journal",
+        description:
+          "Post a reversing entry for a system-generated journal. Use instead of delete for invoice/payment/bank journals. Confirm with the user before calling.",
+        inputSchema: z.object({
+          journalId: z.string().min(1),
+        }),
+      },
+      async ({ journalId }) => {
+        try {
+          return asText({
+            journal: await reverseJournalEntry(journalId, HERMES_ACTOR_ID),
           });
         } catch (error) {
           return asError(error);

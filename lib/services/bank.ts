@@ -52,6 +52,13 @@ export async function getUnreconciledCount() {
   return Number(row?.count ?? 0);
 }
 
+function isDuplicateKeyError(error: unknown) {
+  const cause = (error as { cause?: { code?: string } })?.cause;
+  if (cause?.code === "23505") return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("duplicate key") || message.includes("unique constraint");
+}
+
 export async function importBankTransactions(input: {
   bankAccountId: string;
   csv: string;
@@ -66,8 +73,12 @@ export async function importBankTransactions(input: {
     .filter(Boolean);
 
   let imported = 0;
+  let skippedDuplicates = 0;
+  let skippedInvalid = 0;
+
   for (const line of lines) {
     if (/tanggal|date|txn/i.test(line) && /jumlah|amount|mutasi/i.test(line)) {
+      skippedInvalid += 1;
       continue;
     }
 
@@ -75,7 +86,10 @@ export async function importBankTransactions(input: {
       ? line.split("\t")
       : line.split(",").map((p) => p.replace(/^"|"$/g, ""));
 
-    if (parts.length < 3) continue;
+    if (parts.length < 3) {
+      skippedInvalid += 1;
+      continue;
+    }
 
     const txnDateRaw = parts[0]?.trim();
     const description = parts[1]?.trim() ?? "";
@@ -83,10 +97,16 @@ export async function importBankTransactions(input: {
     const sideRaw = parts[3]?.trim() ?? (Number(amountRaw) >= 0 ? "CR" : "DB");
 
     const txnDate = normalizeDate(txnDateRaw);
-    if (!txnDate) continue;
+    if (!txnDate) {
+      skippedInvalid += 1;
+      continue;
+    }
 
     const amount = Math.abs(toRupiah(amountRaw));
-    if (amount === 0) continue;
+    if (amount === 0) {
+      skippedInvalid += 1;
+      continue;
+    }
 
     const side = parseSide(sideRaw);
     const externalKey = `${input.bankAccountId}|${txnDate}|${side}|${amount}|${description.slice(0, 80)}`;
@@ -103,12 +123,16 @@ export async function importBankTransactions(input: {
         rawPayload: line,
       });
       imported += 1;
-    } catch {
-      // skip duplicates
+    } catch (error) {
+      if (isDuplicateKeyError(error)) {
+        skippedDuplicates += 1;
+      } else {
+        skippedInvalid += 1;
+      }
     }
   }
 
-  return { imported };
+  return { imported, skippedDuplicates, skippedInvalid };
 }
 
 export async function categorizeBankTransaction(input: {
@@ -142,6 +166,7 @@ export async function categorizeBankTransaction(input: {
         amount: txn.amount,
         paidAt: txn.txnDate,
         bankAccountId: txn.bankAccountId,
+        bankTransactionId: txn.id,
         notes: `Matched bank txn ${txn.id}`,
         createdBy: HERMES_ACTOR_ID,
       });

@@ -44,7 +44,7 @@ export function VoidInvoiceButton({
         open={open}
         onOpenChange={setOpen}
         title="Void invoice?"
-        description={`Void ${invoiceNumber}? The invoice will be marked voided. Journal reversal is not applied yet.`}
+        description={`Void ${invoiceNumber}? The invoice will be marked voided and the issue journal will be reversed. Remove all payments first if any exist.`}
         confirmLabel="Void invoice"
         pending={pending}
         onConfirm={confirmVoid}

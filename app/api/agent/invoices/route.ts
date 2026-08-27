@@ -2,8 +2,10 @@ import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
 import { jsonOk, withHermesAuth } from "@/lib/agent/http";
 import {
   createInvoice,
+  deletePayment,
   listInvoices,
   recordPayment,
+  updateInvoice,
   voidInvoice,
 } from "@/lib/services/invoices";
 
@@ -35,6 +37,7 @@ export async function POST(request: Request) {
       completedAt?: string | null;
       projectCode?: string | null;
       invoiceId?: string;
+      paymentId?: string;
       paidAt?: string;
       bankAccountId?: string | null;
     };
@@ -51,8 +54,38 @@ export async function POST(request: Request) {
       return jsonOk({ invoice });
     }
 
+    if (body.action === "delete_payment") {
+      const invoice = await deletePayment(
+        body.paymentId ?? "",
+        HERMES_ACTOR_ID,
+      );
+      return jsonOk({ invoice });
+    }
+
     if (body.action === "void") {
-      const invoice = await voidInvoice(body.invoiceId ?? "");
+      const invoice = await voidInvoice(
+        body.invoiceId ?? "",
+        HERMES_ACTOR_ID,
+      );
+      return jsonOk({ invoice });
+    }
+
+    if (body.action === "update") {
+      const invoice = await updateInvoice(
+        body.invoiceId ?? "",
+        {
+          customerId: body.customerId,
+          year: body.year,
+          month: body.month,
+          amount: body.amount,
+          cost: body.cost,
+          notes: body.notes,
+          completedAt: body.completedAt,
+          orderStatus: body.orderStatus,
+          projectCode: body.projectCode,
+        },
+        HERMES_ACTOR_ID,
+      );
       return jsonOk({ invoice });
     }
 

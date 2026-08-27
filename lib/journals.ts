@@ -70,6 +70,7 @@ export async function createBalancedJournal(
     memo?: string | null;
     sourceType?: string | null;
     sourceId?: string | null;
+    reversesEntryId?: string | null;
     createdBy?: string | null;
     lines: Array<{ accountCode: string; debit: number; credit: number }>;
   },
@@ -91,6 +92,7 @@ export async function createBalancedJournal(
   const createdBy = normalizeUuidOrNull(input.createdBy);
   const sourceId = normalizeUuidOrNull(input.sourceId);
   const projectId = normalizeUuidOrNull(input.projectId);
+  const reversesEntryId = normalizeUuidOrNull(input.reversesEntryId);
 
   async function run(executor: DbExecutor) {
     let entry;
@@ -107,6 +109,7 @@ export async function createBalancedJournal(
           memo: input.memo ?? null,
           sourceType: input.sourceType ?? null,
           sourceId,
+          reversesEntryId,
           createdBy,
         })
         .returning();
@@ -167,6 +170,7 @@ export async function postInvoiceIssueJournal(
 
 export async function postPaymentJournal(
   invoice: Invoice,
+  paymentId: string,
   amount: number,
   paidAt: string,
   bankAccountId: string | null,
@@ -182,7 +186,7 @@ export async function postPaymentJournal(
       projectId: invoice.projectId,
       memo: `Payment ${invoice.invoiceNumber}`,
       sourceType: "invoice_payment",
-      sourceId: invoice.id,
+      sourceId: paymentId,
       createdBy: userId,
       lines: [
         { accountCode: bankCode, debit: amount, credit: 0 },

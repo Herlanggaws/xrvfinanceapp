@@ -13,10 +13,12 @@ import {
 } from "@/lib/services/customers";
 import {
   createInvoice,
+  deletePayment,
   getDashboardStats as getDashboardStatsService,
   listInvoiceYears as listInvoiceYearsService,
   listInvoices as listInvoicesService,
   recordPayment,
+  updateInvoice,
   voidInvoice,
   type ListInvoicesInput,
 } from "@/lib/services/invoices";
@@ -101,15 +103,86 @@ export async function voidInvoiceAction(
   formData: FormData,
 ): Promise<ActionResult> {
   try {
-    await requireUser();
+    const user = await requireUser();
     const invoiceId = String(formData.get("invoiceId") ?? "");
-    await voidInvoice(invoiceId);
+    await voidInvoice(invoiceId, user.id);
     revalidatePath("/dashboard/invoices");
     revalidatePath(`/dashboard/invoices/${invoiceId}`);
     revalidatePath("/dashboard");
+    revalidatePath("/dashboard/journals");
+    revalidatePath("/dashboard/reports");
     return actionOk();
   } catch (error) {
     return actionError(error, "Failed to void invoice");
+  }
+}
+
+export async function deletePaymentAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const paymentId = String(formData.get("paymentId") ?? "");
+    const invoiceId = String(formData.get("invoiceId") ?? "");
+    await deletePayment(paymentId, user.id);
+    revalidatePath("/dashboard/invoices");
+    revalidatePath(`/dashboard/invoices/${invoiceId}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/journals");
+    revalidatePath("/dashboard/reports");
+    revalidatePath("/dashboard/bank");
+    return actionOk();
+  } catch (error) {
+    return actionError(error, "Failed to delete payment");
+  }
+}
+
+export async function updateInvoiceAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const id = String(formData.get("id") ?? "");
+    await updateInvoice(
+      id,
+      {
+        customerId: String(formData.get("customerId") ?? "") || undefined,
+        year: formData.get("year") ? Number(formData.get("year")) : undefined,
+        month: formData.get("month")
+          ? Number(formData.get("month"))
+          : undefined,
+        amount: formData.has("amount")
+          ? toRupiah(formData.get("amount") as string)
+          : undefined,
+        cost: formData.has("cost")
+          ? toRupiah(formData.get("cost") as string)
+          : undefined,
+        notes: formData.has("notes")
+          ? String(formData.get("notes") ?? "").trim() || null
+          : undefined,
+        completedAt: formData.has("completedAt")
+          ? String(formData.get("completedAt") ?? "") || null
+          : undefined,
+        orderStatus:
+          formData.has("orderStatus") &&
+          (formData.get("orderStatus") === "NEW" ||
+            formData.get("orderStatus") === "REPEAT")
+            ? (formData.get("orderStatus") as "NEW" | "REPEAT")
+            : undefined,
+        projectCode: formData.has("projectCode")
+          ? String(formData.get("projectCode") ?? "").trim() || null
+          : undefined,
+      },
+      user.id,
+    );
+    revalidatePath("/dashboard/invoices");
+    revalidatePath(`/dashboard/invoices/${id}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/journals");
+    revalidatePath("/dashboard/reports");
+    return actionOk();
+  } catch (error) {
+    return actionError(error, "Failed to update invoice");
   }
 }
 

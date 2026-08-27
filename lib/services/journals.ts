@@ -1,7 +1,17 @@
-import { and, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accounts, journalEntries, journalLines } from "@/db/schema";
-import { createBalancedJournal } from "@/lib/journals";
+import {
+  accounts,
+  invoicePayments,
+  invoices,
+  journalEntries,
+  journalLines,
+} from "@/db/schema";
+import {
+  createBalancedJournal,
+  type DbExecutor,
+  type DbTransaction,
+} from "@/lib/journals";
 import { toRupiah } from "@/lib/money";
 import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
 
@@ -247,4 +257,162 @@ export async function deleteJournal(journalId: string) {
 
   await db.delete(journalEntries).where(eq(journalEntries.id, journalId));
   return entry;
+}
+
+type JournalEntry = typeof journalEntries.$inferSelect;
+type InvoicePayment = typeof invoicePayments.$inferSelect;
+type Invoice = typeof invoices.$inferSelect;
+
+const AR_ACCOUNT_CODE = "1100-99-0121";
+
+export async function findExistingReversal(
+  entryId: string,
+  executor: DbExecutor = db,
+) {
+  return executor.query.journalEntries.findFirst({
+    where: eq(journalEntries.reversesEntryId, entryId),
+  });
+}
+
+export async function isJournalAlreadyReversed(
+  entryId: string,
+  executor: DbExecutor = db,
+) {
+  const reversal = await findExistingReversal(entryId, executor);
+  return reversal != null;
+}
+
+export function isJournalReversible(entry: JournalEntry) {
+  if (entry.sourceType === "reversal") return false;
+  return true;
+}
+
+export async function findJournalBySource(
+  sourceType: string,
+  sourceId: string,
+  executor: DbExecutor = db,
+) {
+  return executor.query.journalEntries.findFirst({
+    where: and(
+      eq(journalEntries.sourceType, sourceType),
+      eq(journalEntries.sourceId, sourceId),
+    ),
+    with: {
+      lines: {
+        with: { account: true },
+        orderBy: (lines, { asc }) => [asc(lines.lineNo)],
+      },
+    },
+  });
+}
+
+export async function findPaymentJournal(
+  payment: InvoicePayment,
+  invoice: Invoice,
+  executor: DbExecutor = db,
+) {
+  const byPaymentId = await findJournalBySource(
+    "invoice_payment",
+    payment.id,
+    executor,
+  );
+  if (byPaymentId) return byPaymentId;
+
+  const legacyCandidates = await executor.query.journalEntries.findMany({
+    where: and(
+      eq(journalEntries.sourceType, "invoice_payment"),
+      eq(journalEntries.sourceId, invoice.id),
+      eq(journalEntries.entryDate, payment.paidAt),
+    ),
+    with: {
+      lines: {
+        with: { account: true },
+        orderBy: (lines, { asc }) => [asc(lines.lineNo)],
+      },
+    },
+  });
+
+  for (const candidate of legacyCandidates) {
+    const alreadyReversed = await isJournalAlreadyReversed(candidate.id, executor);
+    if (alreadyReversed) continue;
+
+    const arLine = candidate.lines.find((l) => l.account.code === AR_ACCOUNT_CODE);
+    if (arLine?.credit === payment.amount) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+export async function findReversalsForEntries(entryIds: string[]) {
+  if (entryIds.length === 0) return new Map<string, string>();
+
+  const rows = await db.query.journalEntries.findMany({
+    where: inArray(journalEntries.reversesEntryId, entryIds),
+    columns: { id: true, reversesEntryId: true },
+  });
+
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    if (row.reversesEntryId) {
+      map.set(row.reversesEntryId, row.id);
+    }
+  }
+  return map;
+}
+
+export async function reverseJournalEntry(
+  entryId: string,
+  userId: string,
+  tx?: DbTransaction,
+) {
+  async function run(executor: DbExecutor) {
+    const original = await executor.query.journalEntries.findFirst({
+      where: eq(journalEntries.id, entryId),
+      with: {
+        lines: {
+          with: { account: true },
+          orderBy: (lines, { asc }) => [asc(lines.lineNo)],
+        },
+      },
+    });
+
+    if (!original) {
+      throw new Error("Journal not found");
+    }
+
+    if (original.sourceType === "reversal") {
+      throw new Error("Cannot reverse a reversal entry");
+    }
+
+    const existingReversal = await findExistingReversal(entryId, executor);
+    if (existingReversal) {
+      throw new Error("Journal already reversed");
+    }
+
+    return createBalancedJournal(
+      {
+        entryDate: original.entryDate,
+        refNumber: original.refNumber,
+        projectLabel: original.projectLabel,
+        projectId: original.projectId,
+        memo: `Reverse: ${original.memo ?? original.refNumber ?? entryId}`,
+        sourceType: "reversal",
+        reversesEntryId: original.id,
+        createdBy: userId,
+        lines: original.lines.map((line) => ({
+          accountCode: line.account.code,
+          debit: line.credit,
+          credit: line.debit,
+        })),
+      },
+      executor as DbTransaction,
+    );
+  }
+
+  if (tx) {
+    return run(tx);
+  }
+  return db.transaction(async (innerTx) => run(innerTx));
 }

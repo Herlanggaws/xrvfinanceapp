@@ -11,6 +11,7 @@ import {
   varchar,
   index,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -208,6 +209,9 @@ export const journalEntries = pgTable(
     memo: text("memo"),
     sourceType: text("source_type"),
     sourceId: uuid("source_id"),
+    reversesEntryId: uuid("reverses_entry_id").references(
+      (): AnyPgColumn => journalEntries.id,
+    ),
     createdBy: uuid("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

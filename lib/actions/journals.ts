@@ -11,6 +11,7 @@ import {
   listJournalProjectLabels as listJournalProjectLabelsService,
   listJournals as listJournalsService,
   listRecentJournals as listRecentJournalsService,
+  reverseJournalEntry,
   type ListJournalsInput,
 } from "@/lib/services/journals";
 import { toRupiah } from "@/lib/money";
@@ -89,6 +90,28 @@ export async function deleteJournalAction(
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Failed to delete journal",
+    };
+  }
+}
+
+export async function reverseJournalAction(
+  formData: FormData,
+): Promise<import("@/lib/actions/result").ActionResult> {
+  try {
+    const user = await requireUser();
+    const journalId = String(formData.get("journalId") ?? "").trim();
+    if (!journalId) {
+      return { ok: false, error: "Journal id is required" };
+    }
+
+    await reverseJournalEntry(journalId, user.id);
+    revalidatePath("/dashboard/journals");
+    revalidatePath("/dashboard/reports");
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to reverse journal",
     };
   }
 }

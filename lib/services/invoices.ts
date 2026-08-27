@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  bankTransactions,
   customers,
   invoicePayments,
   invoices,
@@ -17,6 +18,11 @@ import {
 } from "@/db/schema";
 import { toRupiah } from "@/lib/money";
 import { postInvoiceIssueJournal, postPaymentJournal } from "@/lib/journals";
+import {
+  findJournalBySource,
+  findPaymentJournal,
+  reverseJournalEntry,
+} from "@/lib/services/journals";
 import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
 
 export type ListInvoicesInput = {
@@ -187,6 +193,7 @@ export async function recordPayment(input: {
   amount: number;
   paidAt: string;
   bankAccountId?: string | null;
+  bankTransactionId?: string | null;
   notes?: string | null;
   createdBy?: string | null;
 }) {
@@ -203,14 +210,18 @@ export async function recordPayment(input: {
     });
     if (!invoice || invoice.isVoided) throw new Error("Invoice not found");
 
-    await tx.insert(invoicePayments).values({
-      invoiceId: input.invoiceId,
-      amount,
-      paidAt: input.paidAt,
-      bankAccountId: input.bankAccountId || null,
-      notes: input.notes?.trim() || null,
-      createdBy,
-    });
+    const [payment] = await tx
+      .insert(invoicePayments)
+      .values({
+        invoiceId: input.invoiceId,
+        amount,
+        paidAt: input.paidAt,
+        bankAccountId: input.bankAccountId || null,
+        bankTransactionId: input.bankTransactionId || null,
+        notes: input.notes?.trim() || null,
+        createdBy,
+      })
+      .returning();
 
     const paidRows = await tx
       .select({ total: sum(invoicePayments.amount) })
@@ -228,6 +239,7 @@ export async function recordPayment(input: {
 
     await postPaymentJournal(
       { ...invoice, amountPaid, paymentStatus },
+      payment.id,
       amount,
       input.paidAt,
       input.bankAccountId || null,
@@ -239,15 +251,189 @@ export async function recordPayment(input: {
   });
 }
 
-export async function voidInvoice(invoiceId: string) {
+export async function deletePayment(paymentId: string, userId: string) {
+  if (!paymentId) throw new Error("Missing payment");
+
+  return db.transaction(async (tx) => {
+    const payment = await tx.query.invoicePayments.findFirst({
+      where: eq(invoicePayments.id, paymentId),
+    });
+    if (!payment) throw new Error("Payment not found");
+
+    const invoice = await tx.query.invoices.findFirst({
+      where: eq(invoices.id, payment.invoiceId),
+    });
+    if (!invoice) throw new Error("Invoice not found");
+    if (invoice.isVoided) throw new Error("Cannot delete payment on voided invoice");
+
+    const paymentJournal = await findPaymentJournal(payment, invoice, tx);
+    if (paymentJournal) {
+      await reverseJournalEntry(paymentJournal.id, userId, tx);
+    }
+
+    await tx.delete(invoicePayments).where(eq(invoicePayments.id, paymentId));
+
+    const paidRows = await tx
+      .select({ total: sum(invoicePayments.amount) })
+      .from(invoicePayments)
+      .where(eq(invoicePayments.invoiceId, payment.invoiceId));
+
+    const amountPaid = toRupiah(paidRows[0]?.total ?? 0);
+    const paymentStatus = amountPaid >= invoice.amount ? "L" : "BL";
+
+    const [updated] = await tx
+      .update(invoices)
+      .set({ amountPaid, paymentStatus, updatedAt: new Date() })
+      .where(eq(invoices.id, payment.invoiceId))
+      .returning();
+
+    if (payment.bankTransactionId) {
+      await tx
+        .update(bankTransactions)
+        .set({
+          category: "uncategorized",
+          matchedInvoiceId: null,
+        })
+        .where(eq(bankTransactions.id, payment.bankTransactionId));
+    }
+
+    return updated;
+  });
+}
+
+export async function updateInvoice(
+  id: string,
+  input: {
+    customerId?: string;
+    year?: number;
+    month?: number;
+    amount?: number;
+    cost?: number;
+    notes?: string | null;
+    completedAt?: string | null;
+    orderStatus?: "NEW" | "REPEAT";
+    projectCode?: string | null;
+  },
+  userId: string,
+) {
+  return db.transaction(async (tx) => {
+    const invoice = await tx.query.invoices.findFirst({
+      where: eq(invoices.id, id),
+      with: { project: true },
+    });
+    if (!invoice) throw new Error("Invoice not found");
+    if (invoice.isVoided) throw new Error("Cannot edit voided invoice");
+    if (invoice.amountPaid > 0) {
+      throw new Error("Cannot edit invoice with payments");
+    }
+
+    let projectId = invoice.projectId;
+    const projectCode = input.projectCode?.trim();
+    if (input.projectCode !== undefined) {
+      if (projectCode) {
+        const existing = await tx.query.projects.findFirst({
+          where: eq(projects.code, projectCode),
+        });
+        if (existing) {
+          projectId = existing.id;
+        } else {
+          const [created] = await tx
+            .insert(projects)
+            .values({
+              code: projectCode,
+              name: projectCode,
+              customerId: input.customerId ?? invoice.customerId,
+            })
+            .returning();
+          projectId = created.id;
+        }
+      } else {
+        projectId = null;
+      }
+    }
+
+    const nextAmount =
+      input.amount != null ? toRupiah(input.amount) : invoice.amount;
+    const nextCost = input.cost != null ? toRupiah(input.cost) : invoice.cost;
+    const nextYear = input.year ?? invoice.year;
+    const nextMonth = input.month ?? invoice.month;
+    const nextCompletedAt =
+      input.completedAt !== undefined
+        ? input.completedAt || null
+        : invoice.completedAt;
+    const nextCustomerId = input.customerId ?? invoice.customerId;
+
+    const journalAffectingChange =
+      nextAmount !== invoice.amount ||
+      nextYear !== invoice.year ||
+      nextMonth !== invoice.month ||
+      nextCompletedAt !== invoice.completedAt ||
+      projectId !== invoice.projectId;
+
+    if (journalAffectingChange) {
+      const issueEntry = await findJournalBySource("invoice_issue", id, tx);
+      if (issueEntry) {
+        await reverseJournalEntry(issueEntry.id, userId, tx);
+      }
+    }
+
+    const [updated] = await tx
+      .update(invoices)
+      .set({
+        customerId: nextCustomerId,
+        year: nextYear,
+        month: nextMonth,
+        amount: nextAmount,
+        cost: nextCost,
+        notes:
+          input.notes !== undefined
+            ? input.notes?.trim() || null
+            : invoice.notes,
+        completedAt: nextCompletedAt,
+        orderStatus: input.orderStatus ?? invoice.orderStatus,
+        projectId,
+        updatedAt: new Date(),
+      })
+      .where(eq(invoices.id, id))
+      .returning();
+
+    if (journalAffectingChange) {
+      const projectLabel =
+        projectCode ??
+        (invoice.project?.code || invoice.project?.name || null);
+      await postInvoiceIssueJournal(updated, projectLabel, userId, tx);
+    }
+
+    return updated;
+  });
+}
+
+export async function voidInvoice(invoiceId: string, userId: string) {
   if (!invoiceId) throw new Error("Missing invoice");
-  const [row] = await db
-    .update(invoices)
-    .set({ isVoided: true, updatedAt: new Date() })
-    .where(eq(invoices.id, invoiceId))
-    .returning();
-  if (!row) throw new Error("Invoice not found");
-  return row;
+
+  return db.transaction(async (tx) => {
+    const invoice = await tx.query.invoices.findFirst({
+      where: eq(invoices.id, invoiceId),
+    });
+    if (!invoice) throw new Error("Invoice not found");
+    if (invoice.isVoided) throw new Error("Invoice already voided");
+    if (invoice.amountPaid > 0) {
+      throw new Error("Remove all payments before voiding");
+    }
+
+    const issueEntry = await findJournalBySource("invoice_issue", invoiceId, tx);
+    if (issueEntry) {
+      await reverseJournalEntry(issueEntry.id, userId, tx);
+    }
+
+    const [row] = await tx
+      .update(invoices)
+      .set({ isVoided: true, updatedAt: new Date() })
+      .where(eq(invoices.id, invoiceId))
+      .returning();
+
+    return row;
+  });
 }
 
 export async function getDashboardStats() {
