@@ -12,6 +12,10 @@ import {
   getUnreconciledCount as getUnreconciledCountService,
   importBankTransactions,
 } from "@/lib/services/bank";
+import {
+  isBankTxnCategory,
+  type BankTxnCategory,
+} from "@/lib/bank-categories";
 
 function formatImportMessage(result: {
   imported: number;
@@ -60,19 +64,16 @@ export async function categorizeBankTxnAction(
   formData: FormData,
 ): Promise<ActionResult> {
   try {
-    await requireUser();
+    const user = await requireUser();
+    const rawCategory = String(formData.get("category") ?? "uncategorized");
+    const category: BankTxnCategory = isBankTxnCategory(rawCategory)
+      ? rawCategory
+      : "uncategorized";
     const result = await categorizeBankTransaction({
       id: String(formData.get("id") ?? ""),
-      category: String(formData.get("category") ?? "uncategorized") as
-        | "invoice_payment"
-        | "transfer"
-        | "fee"
-        | "cogs"
-        | "other"
-        | "interest"
-        | "tax"
-        | "uncategorized",
+      category,
       matchedInvoiceId: String(formData.get("matchedInvoiceId") ?? "") || null,
+      actorId: user.id,
     });
     revalidatePath("/dashboard/bank");
     revalidatePath("/dashboard/invoices");

@@ -37,7 +37,8 @@ export function ImportBankDialog({ banks }: { banks: BankOption[] }) {
         <DialogHeader>
           <DialogTitle>Import transactions</DialogTitle>
           <DialogDescription>
-            Paste CSV/TSV lines: date, description, amount, side (CR/DB)
+            Paste CSV/TSV lines (date, description, amount, CR/DB) or full BCA
+            mutasi export.
           </DialogDescription>
         </DialogHeader>
         <ToastActionForm
@@ -67,7 +68,10 @@ export function ImportBankDialog({ banks }: { banks: BankOption[] }) {
               id="csv"
               name="csv"
               rows={8}
-              placeholder="2026-01-06\tINV payment Miliki Rumah\t16680000\tCR"
+              placeholder={
+                "03/08/2026\tBIAYA ADM\t0998\t14000\tDB\t992815.86\n" +
+                "atau: 2026-01-06\tINV payment\t16680000\tCR"
+              }
               required
             />
           </div>

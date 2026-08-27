@@ -1,10 +1,89 @@
 import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { bankAccounts, bankTransactions } from "@/db/schema";
+import {
+  bankAccounts,
+  bankTransactions,
+  invoicePayments,
+  journalEntries,
+} from "@/db/schema";
 import { toRupiah } from "@/lib/money";
 import { createBalancedJournal } from "@/lib/journals";
 import { recordPayment } from "@/lib/services/invoices";
+import {
+  isJournalAlreadyReversed,
+  reverseJournalEntry,
+} from "@/lib/services/journals";
 import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
+import {
+  bankCategoryJournalRule,
+  interbankCounterpartCode,
+  type BankTxnCategory,
+} from "@/lib/bank-categories";
+
+async function reverseActiveBankTxnJournals(txnId: string, actorId: string) {
+  const entries = await db.query.journalEntries.findMany({
+    where: and(
+      eq(journalEntries.sourceType, "bank_txn"),
+      eq(journalEntries.sourceId, txnId),
+    ),
+  });
+
+  let reversed = 0;
+  for (const entry of entries) {
+    if (await isJournalAlreadyReversed(entry.id)) continue;
+    await reverseJournalEntry(entry.id, actorId);
+    reversed += 1;
+  }
+  return reversed;
+}
+
+function bankCoaCode(bank: typeof bankAccounts.$inferSelect | undefined) {
+  if (bank?.code === "BTN") return "1100-99-0112";
+  if (bank?.code === "KAS") return "1100-99-0111";
+  return "1100-99-0113";
+}
+
+async function postBankCategoryJournal(input: {
+  txn: typeof bankTransactions.$inferSelect;
+  category: BankTxnCategory;
+  actorId: string;
+}) {
+  const rule = bankCategoryJournalRule(
+    input.category,
+    input.txn.side as "CR" | "DB",
+  );
+  if (!rule) return;
+
+  const bank = await db.query.bankAccounts.findFirst({
+    where: eq(bankAccounts.id, input.txn.bankAccountId),
+  });
+  const bankCode = bankCoaCode(bank);
+  const counterpartCode = rule.interbank
+    ? interbankCounterpartCode(bankCode)
+    : rule.counterpartCode;
+  if (!counterpartCode) return;
+
+  const amount = input.txn.amount;
+  const isOutflow = input.txn.side === "DB";
+
+  await createBalancedJournal({
+    entryDate: input.txn.txnDate,
+    refNumber: input.txn.description.slice(0, 120),
+    memo: rule.memo,
+    sourceType: "bank_txn",
+    sourceId: input.txn.id,
+    createdBy: input.actorId,
+    lines: isOutflow
+      ? [
+          { accountCode: counterpartCode, debit: amount, credit: 0 },
+          { accountCode: bankCode, debit: 0, credit: amount },
+        ]
+      : [
+          { accountCode: bankCode, debit: amount, credit: 0 },
+          { accountCode: counterpartCode, debit: 0, credit: amount },
+        ],
+  });
+}
 
 function parseSide(raw: string): "CR" | "DB" {
   const v = raw.trim().toUpperCase();
@@ -12,11 +91,16 @@ function parseSide(raw: string): "CR" | "DB" {
   return "DB";
 }
 
+function stripCsvNoise(raw: string): string {
+  return raw.trim().replace(/^['"]+|['"]+$/g, "");
+}
+
 function normalizeDate(raw: string): string | null {
   if (!raw) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const cleaned = stripCsvNoise(raw);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
 
-  const dmy = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  const dmy = cleaned.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
   if (dmy) {
     const day = dmy[1].padStart(2, "0");
     const month = dmy[2].padStart(2, "0");
@@ -25,11 +109,134 @@ function normalizeDate(raw: string): string | null {
     return `${year}-${month}-${day}`;
   }
 
-  const parsed = Date.parse(raw);
+  const parsed = Date.parse(cleaned);
   if (!Number.isNaN(parsed)) {
     return new Date(parsed).toISOString().slice(0, 10);
   }
   return null;
+}
+
+function looksLikeAmount(raw: string): boolean {
+  return /^\d+(\.\d+)?$/.test(stripCsvNoise(raw).replace(/,/g, ""));
+}
+
+function looksLikeSide(raw: string): boolean {
+  return /^(CR|DB|C|D|KREDIT|DEBET|DEBIT|CREDIT)$/i.test(stripCsvNoise(raw));
+}
+
+function looksLikeBranchCode(raw: string): boolean {
+  return /^\d{4}$/.test(stripCsvNoise(raw));
+}
+
+function splitImportLine(line: string): string[] {
+  if (line.includes("\t")) {
+    return line.split("\t").map((part) => part.trim());
+  }
+  return line.split(",").map((part) => part.replace(/^"|"$/g, "").trim());
+}
+
+function isBankImportMetaLine(line: string, parts: string[]): boolean {
+  if (/tanggal|date|txn/i.test(line) && /jumlah|amount|mutasi/i.test(line)) {
+    return true;
+  }
+  const first = stripCsvNoise(parts[0] ?? "");
+  if (
+    /^(no\.?\s*rekening|nama|mata uang|saldo awal|saldo akhir|kredit|debet)$/i.test(
+      first,
+    )
+  ) {
+    return true;
+  }
+  return parts.length >= 2 && parts[1] === "=";
+}
+
+type ParsedImportRow = {
+  txnDateRaw: string;
+  description: string;
+  amountRaw: string;
+  sideRaw: string;
+};
+
+function parseBcaStyleParts(parts: string[]): ParsedImportRow | null {
+  // Tanggal, Keterangan, Cabang, Jumlah, CR/DB[, Saldo]
+  if (parts.length >= 5 && looksLikeBranchCode(parts[2] ?? "")) {
+    const amountRaw = stripCsvNoise(parts[3] ?? "");
+    const sideRaw = stripCsvNoise(parts[4] ?? "");
+    if (looksLikeAmount(amountRaw) && looksLikeSide(sideRaw)) {
+      return {
+        txnDateRaw: stripCsvNoise(parts[0] ?? ""),
+        description: parts[1]?.trim() ?? "",
+        amountRaw,
+        sideRaw,
+      };
+    }
+  }
+
+  // Parse from the end when keterangan itself contains commas/tabs.
+  if (parts.length >= 6) {
+    const saldoRaw = stripCsvNoise(parts[parts.length - 1] ?? "");
+    const sideRaw = stripCsvNoise(parts[parts.length - 2] ?? "");
+    const amountRaw = stripCsvNoise(parts[parts.length - 3] ?? "");
+    const branchRaw = parts[parts.length - 4] ?? "";
+    if (
+      looksLikeSide(sideRaw) &&
+      looksLikeAmount(amountRaw) &&
+      looksLikeAmount(saldoRaw) &&
+      looksLikeBranchCode(branchRaw)
+    ) {
+      return {
+        txnDateRaw: stripCsvNoise(parts[0] ?? ""),
+        description: parts.slice(1, parts.length - 4).join(", ").trim(),
+        amountRaw,
+        sideRaw,
+      };
+    }
+  }
+
+  return null;
+}
+
+function parseBcaWhitespaceLine(line: string): ParsedImportRow | null {
+  // Excel paste sometimes turns tabs into spaces: date … branch amount CR/DB saldo
+  const matched = line.match(
+    /^(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})\s+(.+?)\s+(\d{4})\s+(\d+(?:\.\d+)?)\s+(CR|DB)\s+(\d+(?:\.\d+)?)\s*$/i,
+  );
+  if (!matched) return null;
+  return {
+    txnDateRaw: matched[1],
+    description: matched[2].trim(),
+    amountRaw: matched[4],
+    sideRaw: matched[5],
+  };
+}
+
+function parseImportRow(line: string): ParsedImportRow | null {
+  const parts = splitImportLine(line);
+  if (isBankImportMetaLine(line, parts)) return null;
+
+  const bcaFromParts = parseBcaStyleParts(parts);
+  if (bcaFromParts) return bcaFromParts;
+
+  if (parts.length < 3) {
+    return parseBcaWhitespaceLine(line);
+  }
+
+  const amountRaw = stripCsvNoise(parts[2] ?? "0");
+  const sideRaw =
+    stripCsvNoise(parts[3] ?? "") ||
+    (toRupiah(amountRaw) >= 0 ? "CR" : "DB");
+
+  // Guard: branch code must never be treated as the amount.
+  if (looksLikeBranchCode(amountRaw) && !looksLikeSide(sideRaw)) {
+    return parseBcaWhitespaceLine(line);
+  }
+
+  return {
+    txnDateRaw: stripCsvNoise(parts[0] ?? ""),
+    description: parts[1]?.trim() ?? "",
+    amountRaw,
+    sideRaw,
+  };
 }
 
 export async function listBankAccounts(input: {
@@ -199,38 +406,23 @@ export async function importBankTransactions(input: {
   let skippedInvalid = 0;
 
   for (const line of lines) {
-    if (/tanggal|date|txn/i.test(line) && /jumlah|amount|mutasi/i.test(line)) {
-      skippedInvalid += 1;
-      continue;
-    }
+    const parsed = parseImportRow(line);
+    if (!parsed) continue;
 
-    const parts = line.includes("\t")
-      ? line.split("\t")
-      : line.split(",").map((p) => p.replace(/^"|"$/g, ""));
-
-    if (parts.length < 3) {
-      skippedInvalid += 1;
-      continue;
-    }
-
-    const txnDateRaw = parts[0]?.trim();
-    const description = parts[1]?.trim() ?? "";
-    const amountRaw = parts[2]?.trim() ?? "0";
-    const sideRaw = parts[3]?.trim() ?? (Number(amountRaw) >= 0 ? "CR" : "DB");
-
-    const txnDate = normalizeDate(txnDateRaw);
+    const txnDate = normalizeDate(parsed.txnDateRaw);
     if (!txnDate) {
       skippedInvalid += 1;
       continue;
     }
 
-    const amount = Math.abs(toRupiah(amountRaw));
+    const amount = Math.abs(toRupiah(parsed.amountRaw));
     if (amount === 0) {
       skippedInvalid += 1;
       continue;
     }
 
-    const side = parseSide(sideRaw);
+    const side = parseSide(parsed.sideRaw);
+    const description = parsed.description;
     const externalKey = `${input.bankAccountId}|${txnDate}|${side}|${amount}|${description.slice(0, 80)}`;
 
     try {
@@ -259,81 +451,80 @@ export async function importBankTransactions(input: {
 
 export async function categorizeBankTransaction(input: {
   id: string;
-  category:
-    | "invoice_payment"
-    | "transfer"
-    | "fee"
-    | "cogs"
-    | "other"
-    | "interest"
-    | "tax"
-    | "uncategorized";
+  category: BankTxnCategory;
   matchedInvoiceId?: string | null;
+  actorId?: string | null;
 }): Promise<{ ok: true; warning?: string }> {
+  if (!input.id) throw new Error("Transaction id is required");
+
+  const actorId = input.actorId || HERMES_ACTOR_ID;
+  const txn = await db.query.bankTransactions.findFirst({
+    where: eq(bankTransactions.id, input.id),
+  });
+  if (!txn) throw new Error("Bank transaction not found");
+
+  const nextInvoiceId = input.matchedInvoiceId || null;
+  const categoryUnchanged = txn.category === input.category;
+  const invoiceUnchanged = (txn.matchedInvoiceId || null) === nextInvoiceId;
+  if (categoryUnchanged && invoiceUnchanged) {
+    return { ok: true };
+  }
+
+  const warnings: string[] = [];
+
+  // Clear prior auto-journals so category changes never double-post.
+  await reverseActiveBankTxnJournals(txn.id, actorId);
+
   await db
     .update(bankTransactions)
     .set({
       category: input.category,
-      matchedInvoiceId: input.matchedInvoiceId || null,
+      matchedInvoiceId: nextInvoiceId,
     })
     .where(eq(bankTransactions.id, input.id));
 
-  if (input.category === "invoice_payment" && input.matchedInvoiceId) {
-    const txn = await db.query.bankTransactions.findFirst({
-      where: eq(bankTransactions.id, input.id),
+  if (
+    txn.category === "invoice_payment" &&
+    input.category !== "invoice_payment"
+  ) {
+    warnings.push(
+      "Category updated. Linked invoice payment was not removed — reverse/delete it from the invoice if needed.",
+    );
+  }
+
+  if (input.category === "invoice_payment" && nextInvoiceId && txn.side === "CR") {
+    const existingPayment = await db.query.invoicePayments.findFirst({
+      where: eq(invoicePayments.bankTransactionId, txn.id),
     });
-    if (txn && txn.side === "CR") {
+    if (!existingPayment) {
       await recordPayment({
-        invoiceId: input.matchedInvoiceId,
+        invoiceId: nextInvoiceId,
         amount: txn.amount,
         paidAt: txn.txnDate,
         bankAccountId: txn.bankAccountId,
         bankTransactionId: txn.id,
         notes: `Matched bank txn ${txn.id}`,
-        createdBy: HERMES_ACTOR_ID,
+        createdBy: actorId,
       });
     }
   }
 
-  let warning: string | undefined;
-
-  if (input.category === "fee" || input.category === "cogs") {
-    const txn = await db.query.bankTransactions.findFirst({
-      where: eq(bankTransactions.id, input.id),
-    });
-    if (txn && txn.side === "DB") {
-      const bank = await db.query.bankAccounts.findFirst({
-        where: eq(bankAccounts.id, txn.bankAccountId),
+  if (bankCategoryJournalRule(input.category, txn.side as "CR" | "DB")) {
+    try {
+      await postBankCategoryJournal({
+        txn,
+        category: input.category,
+        actorId,
       });
-      const bankCode =
-        bank?.code === "BTN"
-          ? "1100-99-0112"
-          : bank?.code === "KAS"
-            ? "1100-99-0111"
-            : "1100-99-0113";
-      const expenseCode =
-        input.category === "fee" ? "7200-99-0112" : "5100-99-0112";
-      try {
-        await createBalancedJournal({
-          entryDate: txn.txnDate,
-          refNumber: txn.description.slice(0, 120),
-          memo: `Bank ${input.category}`,
-          sourceType: "bank_txn",
-          sourceId: txn.id,
-          createdBy: HERMES_ACTOR_ID,
-          lines: [
-            { accountCode: expenseCode, debit: txn.amount, credit: 0 },
-            { accountCode: bankCode, debit: 0, credit: txn.amount },
-          ],
-        });
-      } catch (err) {
-        warning =
-          err instanceof Error
-            ? `Categorized, but journal failed: ${err.message}`
-            : "Categorized, but journal failed (COA may be incomplete)";
-      }
+    } catch (err) {
+      warnings.push(
+        err instanceof Error
+          ? `Categorized, but journal failed: ${err.message}`
+          : "Categorized, but journal failed (COA may be incomplete)",
+      );
     }
   }
 
+  const warning = warnings.length > 0 ? warnings.join(" ") : undefined;
   return warning ? { ok: true, warning } : { ok: true };
 }

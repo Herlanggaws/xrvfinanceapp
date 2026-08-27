@@ -1,5 +1,9 @@
 import { jsonOk, withHermesAuth } from "@/lib/agent/http";
 import {
+  isBankTxnCategory,
+  type BankTxnCategory,
+} from "@/lib/bank-categories";
+import {
   categorizeBankTransaction,
   importBankTransactions,
   listBankAccounts,
@@ -31,22 +35,17 @@ export async function POST(request: Request) {
       bankAccountId?: string;
       csv?: string;
       id?: string;
-      category?:
-        | "invoice_payment"
-        | "transfer"
-        | "fee"
-        | "cogs"
-        | "other"
-        | "interest"
-        | "tax"
-        | "uncategorized";
+      category?: string;
       matchedInvoiceId?: string | null;
     };
 
     if (body.action === "categorize") {
+      const category: BankTxnCategory = isBankTxnCategory(body.category ?? "")
+        ? body.category!
+        : "uncategorized";
       const result = await categorizeBankTransaction({
         id: body.id ?? "",
-        category: body.category ?? "uncategorized",
+        category,
         matchedInvoiceId: body.matchedInvoiceId,
       });
       return jsonOk(result);

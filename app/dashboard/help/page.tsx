@@ -144,7 +144,7 @@ export default function HelpPage() {
       <GuideSection
         id="bank"
         title="4. Bank reconcile"
-        description="Import mutasi lalu cocokkan ke invoice/pembayaran yang sudah ada."
+        description="Import mutasi lalu cocokkan ke invoice atau kategori lain supaya AR dan jurnal sinkron."
       >
         <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
           <li>
@@ -155,21 +155,90 @@ export default function HelpPage() {
           <li>
             Buka <GuideLink href="/dashboard/bank">Bank</GuideLink> →{" "}
             <strong className="font-medium text-stone-900">Import</strong>.
+            Pilih rekening, lalu paste mutasi: CSV/TSV sederhana (tanggal,
+            deskripsi, amount, CR/DB) atau export mutasi BCA / paste dari Excel.
+            Header/footer BCA diabaikan; duplikat biasanya di-skip.
           </li>
           <li>
-            Paste baris CSV/TSV: tanggal, deskripsi, amount, side (CR/DB).
-            Duplikat biasanya di-skip.
+            Mutasi baru masuk tab{" "}
+            <strong className="font-medium text-stone-900">To reconcile</strong>{" "}
+            (Queue) dengan status <BadgeInline>uncategorized</BadgeInline>.
+            Filter rekening lewat dropdown Bank account jika perlu.
           </li>
           <li>
-            Tab <strong className="font-medium text-stone-900">Queue</strong> =
-            belum match. Pilih mutasi → cocokkan ke invoice outstanding.
+            Baca kolom side: <BadgeInline>CR</BadgeInline> = uang masuk,{" "}
+            <BadgeInline>DB</BadgeInline> = uang keluar.
           </li>
           <li>
-            Tab{" "}
-            <strong className="font-medium text-stone-900">History</strong> =
-            yang sudah di-reconcile. Dashboard menampilkan jumlah unreconciled.
+            <strong className="font-medium text-stone-900">
+              Pembayaran customer (CR):
+            </strong>{" "}
+            category → <BadgeInline>invoice_payment</BadgeInline>, pilih invoice
+            outstanding (status <BadgeInline>BL</BadgeInline>) di dropdown Match
+            invoice, lalu{" "}
+            <strong className="font-medium text-stone-900">Save</strong>. Sistem
+            otomatis mencatat payment di invoice itu (amount &amp; tanggal dari
+            mutasi).
+          </li>
+          <li>
+            <strong className="font-medium text-stone-900">
+              Bukan pembayaran invoice:
+            </strong>{" "}
+            pilih category yang sesuai (
+            <BadgeInline>fee</BadgeInline>, <BadgeInline>cogs</BadgeInline>,{" "}
+            <BadgeInline>promo</BadgeInline>, <BadgeInline>meals</BadgeInline>,{" "}
+            <BadgeInline>tools</BadgeInline>,{" "}
+            <BadgeInline>staff_loan</BadgeInline>,{" "}
+            <BadgeInline>external_loan</BadgeInline>,{" "}
+            <BadgeInline>interbank</BadgeInline>,{" "}
+            <BadgeInline>interest</BadgeInline>, <BadgeInline>tax</BadgeInline>,{" "}
+            <BadgeInline>transfer</BadgeInline>,{" "}
+            <BadgeInline>other</BadgeInline>), invoice boleh dikosongkan, lalu
+            Save.
+          </li>
+          <li>
+            Setelah Save (bukan uncategorized), baris pindah ke tab{" "}
+            <strong className="font-medium text-stone-900">History</strong>.
+            Dashboard menampilkan jumlah mutasi yang masih unreconciled.
+          </li>
+          <li>
+            Salah kategori? Di{" "}
+            <strong className="font-medium text-stone-900">History</strong>{" "}
+            (atau Queue) ubah category lalu{" "}
+            <strong className="font-medium text-stone-900">Save</strong> lagi.
+            Untuk kategori yang auto-jurnal (
+            <BadgeInline>fee</BadgeInline>, <BadgeInline>cogs</BadgeInline>,{" "}
+            <BadgeInline>promo</BadgeInline>, <BadgeInline>meals</BadgeInline>,{" "}
+            <BadgeInline>tools</BadgeInline>,{" "}
+            <BadgeInline>staff_loan</BadgeInline>,{" "}
+            <BadgeInline>external_loan</BadgeInline>,{" "}
+            <BadgeInline>interbank</BadgeInline>,{" "}
+            <BadgeInline>interest</BadgeInline>
+            ), jurnal lama di-reverse otomatis dan jurnal baru dibuat sesuai
+            kategori. Set ke <BadgeInline>uncategorized</BadgeInline> untuk
+            mengembalikan ke Queue.
           </li>
         </ol>
+        <p className="mt-3 text-sm text-stone-500">
+          Tips: match invoice hanya untuk mutasi CR + category invoice_payment.
+          Dropdown invoice hanya menampilkan yang masih BL. Import ulang file
+          yang sama biasanya hanya menampilkan duplicates skipped. Mapping
+          jurnal: <BadgeInline>fee</BadgeInline> → adm bank;{" "}
+          <BadgeInline>cogs</BadgeInline> → beban pembelian / HPP;{" "}
+          <BadgeInline>promo</BadgeInline> → iklan &amp; promosi (mis. RECLUB
+          free trial); <BadgeInline>meals</BadgeInline> → meals &amp;
+          entertainment; <BadgeInline>tools</BadgeInline> → perlengkapan alat
+          kerja &amp; kantor (mis. Cursor, GSuite / SaaS);{" "}
+          <BadgeInline>staff_loan</BadgeInline> → piutang
+          karyawan; <BadgeInline>external_loan</BadgeInline> → piutang lain /
+          pihak ketiga (DB = pinjam ke luar, CR = pelunasan);{" "}
+          <BadgeInline>interbank</BadgeInline> → pindah kas BCA↔BTN (atau
+          Kas↔BCA); categorize di <em>satu</em> sisi mutasi saja supaya tidak
+          dobel; <BadgeInline>interest</BadgeInline> (CR) → pendapatan bunga.{" "}
+          <BadgeInline>transfer</BadgeInline> / <BadgeInline>other</BadgeInline>{" "}
+          / <BadgeInline>tax</BadgeInline> belum auto-jurnal — pakai Journals
+          manual bila perlu.
+        </p>
       </GuideSection>
 
       <GuideSection
@@ -248,6 +317,18 @@ export default function HelpPage() {
               <dt className="font-medium text-stone-900">COA</dt>
               <dd className="text-stone-600">
                 Chart of accounts — daftar akun jurnal
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium text-stone-900">CR</dt>
+              <dd className="text-stone-600">
+                Credit — uang masuk di mutasi bank
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium text-stone-900">DB</dt>
+              <dd className="text-stone-600">
+                Debit — uang keluar di mutasi bank
               </dd>
             </div>
           </dl>

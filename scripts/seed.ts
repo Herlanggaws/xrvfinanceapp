@@ -26,6 +26,11 @@ const COA_SEED: Array<{
     statementType: "BS",
   },
   { code: "2100-99-0210", name: "Hutang Usaha", statementType: "BS" },
+  {
+    code: "2100-99-0220",
+    name: "Clearing Elang",
+    statementType: "BS",
+  },
   { code: "3100-99-0210", name: "Modal", statementType: "BS" },
   { code: "3100-99-0220", name: "Laba Ditahan", statementType: "BS" },
   { code: "3100-99-0230", name: "Laba Berjalan", statementType: "BS" },

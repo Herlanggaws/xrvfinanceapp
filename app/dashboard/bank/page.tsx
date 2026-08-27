@@ -117,7 +117,6 @@ export default async function BankPage({
                 key={txn.id}
                 txn={txn}
                 openInvoices={invoiceOptions}
-                readOnly={!isQueue}
               />
             ))
           ) : (

@@ -55,8 +55,14 @@ function asError(error: unknown) {
 const bankCategorySchema = z.enum([
   "invoice_payment",
   "transfer",
+  "interbank",
   "fee",
   "cogs",
+  "promo",
+  "meals",
+  "tools",
+  "staff_loan",
+  "external_loan",
   "other",
   "interest",
   "tax",
@@ -356,7 +362,7 @@ const mcpHandler = createMcpHandler(
       {
         title: "Import bank transactions",
         description:
-          "Import CSV/TSV bank mutasi lines into a bank account. Columns: date, description, amount, side(CR/DB).",
+          "Import CSV/TSV bank mutasi into a bank account. Accepts simple rows (date, description, amount, CR/DB) or full BCA mutasi export.",
         inputSchema: z.object({
           bankAccountId: z.string().min(1),
           csv: z.string().min(1),
@@ -376,7 +382,7 @@ const mcpHandler = createMcpHandler(
       {
         title: "Categorize bank transaction",
         description:
-          "Categorize a bank transaction; invoice_payment with matchedInvoiceId also records payment.",
+          "Categorize a bank transaction (also works to correct History). fee/cogs/promo/meals/tools/staff_loan/external_loan/interbank/interest reverse prior bank_txn journals then post a new one; invoice_payment with matchedInvoiceId records payment if not already linked. For interbank, categorize on one side only (BCA↔BTN).",
         inputSchema: z.object({
           id: z.string().min(1),
           category: bankCategorySchema,

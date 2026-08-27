@@ -13,14 +13,32 @@ export type AppSettings = {
 };
 
 export async function getSettings(): Promise<AppSettings> {
-  const rows = await db
-    .select()
-    .from(appSettings)
-    .orderBy(asc(appSettings.updatedAt))
-    .limit(1);
+  try {
+    const rows = await db
+      .select()
+      .from(appSettings)
+      .orderBy(asc(appSettings.updatedAt))
+      .limit(1);
 
-  const row = rows[0];
-  if (!row) {
+    const row = rows[0];
+    if (!row) {
+      return {
+        id: null,
+        companyName: DEFAULT_COMPANY_NAME,
+        defaultYear: null,
+        pphRateBps: DEFAULT_PPH_RATE_BPS,
+      };
+    }
+
+    return {
+      id: row.id,
+      companyName: row.companyName,
+      defaultYear: row.defaultYear,
+      pphRateBps: row.pphRateBps,
+    };
+  } catch (error) {
+    // Pooler blips (EADDRNOTAVAIL / transient) should not take down Reports.
+    console.error("getSettings failed; using defaults", error);
     return {
       id: null,
       companyName: DEFAULT_COMPANY_NAME,
@@ -28,13 +46,6 @@ export async function getSettings(): Promise<AppSettings> {
       pphRateBps: DEFAULT_PPH_RATE_BPS,
     };
   }
-
-  return {
-    id: row.id,
-    companyName: row.companyName,
-    defaultYear: row.defaultYear,
-    pphRateBps: row.pphRateBps,
-  };
 }
 
 export async function getDefaultYear(): Promise<number> {
