@@ -1,11 +1,8 @@
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { bankAccounts, invoicePayments, invoices } from "@/db/schema";
-import {
-  recordPaymentAction,
-  voidInvoiceAction,
-} from "@/lib/actions/finance";
+import { bankAccounts, invoices } from "@/db/schema";
+import { recordPaymentAction } from "@/lib/actions/finance";
 import { formatIdr } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +14,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ToastActionForm } from "@/components/toast-action-form";
+import { VoidInvoiceButton } from "@/components/void-invoice-button";
 
 export default async function InvoiceDetailPage({
   params,
@@ -97,7 +96,11 @@ export default async function InvoiceDetailPage({
             <CardTitle>Record payment</CardTitle>
           </CardHeader>
           <CardContent>
-            <form action={recordPaymentAction} className="grid gap-4 md:grid-cols-4">
+            <ToastActionForm
+              action={recordPaymentAction}
+              successMessage="Payment recorded"
+              className="grid gap-4 md:grid-cols-4"
+            >
               <input type="hidden" name="invoiceId" value={invoice.id} />
               <div className="space-y-2">
                 <Label htmlFor="amount">Amount</Label>
@@ -131,7 +134,7 @@ export default async function InvoiceDetailPage({
               <div className="flex items-end">
                 <Button type="submit">Save payment</Button>
               </div>
-            </form>
+            </ToastActionForm>
           </CardContent>
         </Card>
       ) : null}
@@ -160,12 +163,10 @@ export default async function InvoiceDetailPage({
       </Card>
 
       {!invoice.isVoided ? (
-        <form action={voidInvoiceAction}>
-          <input type="hidden" name="invoiceId" value={invoice.id} />
-          <Button type="submit" variant="destructive">
-            Void invoice
-          </Button>
-        </form>
+        <VoidInvoiceButton
+          invoiceId={invoice.id}
+          invoiceNumber={invoice.invoiceNumber}
+        />
       ) : null}
     </div>
   );

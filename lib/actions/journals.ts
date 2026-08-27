@@ -71,14 +71,24 @@ export async function listJournalProjectLabels() {
   return listJournalProjectLabelsService();
 }
 
-export async function deleteJournalAction(formData: FormData) {
-  await requireUser();
-  const journalId = String(formData.get("journalId") ?? "").trim();
-  if (!journalId) {
-    throw new Error("Journal id is required");
-  }
+export async function deleteJournalAction(
+  formData: FormData,
+): Promise<import("@/lib/actions/result").ActionResult> {
+  try {
+    await requireUser();
+    const journalId = String(formData.get("journalId") ?? "").trim();
+    if (!journalId) {
+      return { ok: false, error: "Journal id is required" };
+    }
 
-  await deleteJournal(journalId);
-  revalidatePath("/dashboard/journals");
-  revalidatePath("/dashboard/reports");
+    await deleteJournal(journalId);
+    revalidatePath("/dashboard/journals");
+    revalidatePath("/dashboard/reports");
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to delete journal",
+    };
+  }
 }

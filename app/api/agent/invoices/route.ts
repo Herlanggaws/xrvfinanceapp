@@ -11,9 +11,11 @@ export async function GET(request: Request) {
   return withHermesAuth(request, async () => {
     const { searchParams } = new URL(request.url);
     const limit = Number(searchParams.get("limit") ?? 100);
-    const invoices = await listInvoices(
-      Number.isFinite(limit) && limit > 0 ? limit : 100,
-    );
+    const pageSize = Number.isFinite(limit) && limit > 0 ? limit : 100;
+    const { items: invoices } = await listInvoices({
+      pageSize,
+      includeVoided: true,
+    });
     return jsonOk({ invoices });
   });
 }

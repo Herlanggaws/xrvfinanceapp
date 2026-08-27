@@ -4,6 +4,9 @@ import {
   getTrialBalance,
 } from "@/lib/actions/journals";
 import { formatIdr } from "@/lib/money";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
@@ -38,23 +41,20 @@ export default async function ReportsPage({
             Trial balance, P&L, and project profitability
           </p>
         </div>
-        <form className="flex items-center gap-2">
-          <label className="text-sm text-stone-600" htmlFor="year">
-            Year
-          </label>
-          <input
-            id="year"
-            name="year"
-            type="number"
-            defaultValue={year}
-            className="h-9 w-24 rounded-md border border-stone-300 px-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="h-9 rounded-md bg-emerald-700 px-3 text-sm text-white"
-          >
+        <form className="flex items-end gap-2">
+          <div className="space-y-1">
+            <Label htmlFor="year">Year</Label>
+            <Input
+              id="year"
+              name="year"
+              type="number"
+              defaultValue={year}
+              className="h-9 w-24"
+            />
+          </div>
+          <Button type="submit" size="sm" className="h-9">
             Apply
-          </button>
+          </Button>
         </form>
       </div>
 

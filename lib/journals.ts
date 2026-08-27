@@ -1,5 +1,9 @@
 import { eq } from "drizzle-orm";
+import type { ExtractTablesWithRelations } from "drizzle-orm";
+import type { PgTransaction } from "drizzle-orm/pg-core";
+import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 import { db } from "@/db";
+import * as schema from "@/db/schema";
 import {
   accounts,
   bankAccounts,
@@ -9,6 +13,14 @@ import {
 } from "@/db/schema";
 
 type Invoice = typeof invoices.$inferSelect;
+
+export type DbTransaction = PgTransaction<
+  PostgresJsQueryResultHKT,
+  typeof schema,
+  ExtractTablesWithRelations<typeof schema>
+>;
+
+export type DbExecutor = typeof db | DbTransaction;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -27,8 +39,8 @@ function formatDbError(error: unknown, fallback: string): string {
   return error.message || fallback;
 }
 
-async function accountByCode(code: string) {
-  const account = await db.query.accounts.findFirst({
+async function accountByCode(executor: DbExecutor, code: string) {
+  const account = await executor.query.accounts.findFirst({
     where: eq(accounts.code, code),
   });
   if (!account) {
@@ -37,9 +49,9 @@ async function accountByCode(code: string) {
   return account;
 }
 
-async function bankCoaCode(bankAccountId: string | null) {
+async function bankCoaCode(executor: DbExecutor, bankAccountId: string | null) {
   if (!bankAccountId) return "1100-99-0113";
-  const bank = await db.query.bankAccounts.findFirst({
+  const bank = await executor.query.bankAccounts.findFirst({
     where: eq(bankAccounts.id, bankAccountId),
   });
   return bank?.code === "BTN"
@@ -49,17 +61,20 @@ async function bankCoaCode(bankAccountId: string | null) {
       : "1100-99-0113";
 }
 
-export async function createBalancedJournal(input: {
-  entryDate: string;
-  refNumber?: string | null;
-  projectLabel?: string | null;
-  projectId?: string | null;
-  memo?: string | null;
-  sourceType?: string | null;
-  sourceId?: string | null;
-  createdBy?: string | null;
-  lines: Array<{ accountCode: string; debit: number; credit: number }>;
-}) {
+export async function createBalancedJournal(
+  input: {
+    entryDate: string;
+    refNumber?: string | null;
+    projectLabel?: string | null;
+    projectId?: string | null;
+    memo?: string | null;
+    sourceType?: string | null;
+    sourceId?: string | null;
+    createdBy?: string | null;
+    lines: Array<{ accountCode: string; debit: number; credit: number }>;
+  },
+  tx?: DbTransaction,
+) {
   const debitTotal = input.lines.reduce((s, l) => s + l.debit, 0);
   const creditTotal = input.lines.reduce((s, l) => s + l.credit, 0);
   if (debitTotal !== creditTotal) {
@@ -77,66 +92,77 @@ export async function createBalancedJournal(input: {
   const sourceId = normalizeUuidOrNull(input.sourceId);
   const projectId = normalizeUuidOrNull(input.projectId);
 
-  let entry;
-  try {
-    [entry] = await db
-      .insert(journalEntries)
-      .values({
-        entryDate: input.entryDate,
-        year: d.getUTCFullYear(),
-        month: d.getUTCMonth() + 1,
-        refNumber: input.refNumber ?? null,
-        projectLabel: input.projectLabel ?? null,
-        projectId,
-        memo: input.memo ?? null,
-        sourceType: input.sourceType ?? null,
-        sourceId,
-        createdBy,
-      })
-      .returning();
-  } catch (error) {
-    throw new Error(formatDbError(error, "Failed to create journal entry"));
+  async function run(executor: DbExecutor) {
+    let entry;
+    try {
+      [entry] = await executor
+        .insert(journalEntries)
+        .values({
+          entryDate: input.entryDate,
+          year: d.getUTCFullYear(),
+          month: d.getUTCMonth() + 1,
+          refNumber: input.refNumber ?? null,
+          projectLabel: input.projectLabel ?? null,
+          projectId,
+          memo: input.memo ?? null,
+          sourceType: input.sourceType ?? null,
+          sourceId,
+          createdBy,
+        })
+        .returning();
+    } catch (error) {
+      throw new Error(formatDbError(error, "Failed to create journal entry"));
+    }
+
+    let lineNo = 1;
+    for (const line of input.lines) {
+      if (line.debit === 0 && line.credit === 0) continue;
+      const account = await accountByCode(executor, line.accountCode);
+      await executor.insert(journalLines).values({
+        journalEntryId: entry.id,
+        accountId: account.id,
+        debit: line.debit,
+        credit: line.credit,
+        lineNo: lineNo++,
+      });
+    }
+
+    return entry;
   }
 
-  let lineNo = 1;
-  for (const line of input.lines) {
-    if (line.debit === 0 && line.credit === 0) continue;
-    const account = await accountByCode(line.accountCode);
-    await db.insert(journalLines).values({
-      journalEntryId: entry.id,
-      accountId: account.id,
-      debit: line.debit,
-      credit: line.credit,
-      lineNo: lineNo++,
-    });
+  if (tx) {
+    return run(tx);
   }
-
-  return entry;
+  return db.transaction(async (innerTx) => run(innerTx));
 }
 
 export async function postInvoiceIssueJournal(
   invoice: Invoice,
   projectLabel: string | null,
   userId: string,
+  tx?: DbTransaction,
 ) {
   const entryDate =
     invoice.completedAt ??
     `${invoice.year}-${String(invoice.month).padStart(2, "0")}-01`;
 
-  return createBalancedJournal({
-    entryDate,
-    refNumber: invoice.invoiceNumber,
-    projectLabel,
-    projectId: invoice.projectId,
-    memo: `Issue invoice ${invoice.invoiceNumber}`,
-    sourceType: "invoice_issue",
-    sourceId: invoice.id,
-    createdBy: userId,
-    lines: [
-      { accountCode: "1100-99-0121", debit: invoice.amount, credit: 0 },
-      { accountCode: "4100-99-0112", debit: 0, credit: invoice.amount },
-    ],
-  });
+  return createBalancedJournal(
+    {
+      entryDate,
+      refNumber: invoice.invoiceNumber,
+      projectLabel,
+      projectId: invoice.projectId,
+      memo: `Issue invoice ${invoice.invoiceNumber}`,
+      sourceType: "invoice_issue",
+      sourceId: invoice.id,
+      createdBy: userId,
+      lines: [
+        { accountCode: "1100-99-0121", debit: invoice.amount, credit: 0 },
+        { accountCode: "4100-99-0112", debit: 0, credit: invoice.amount },
+      ],
+    },
+    tx,
+  );
 }
 
 export async function postPaymentJournal(
@@ -145,19 +171,24 @@ export async function postPaymentJournal(
   paidAt: string,
   bankAccountId: string | null,
   userId: string,
+  tx?: DbTransaction,
 ) {
-  const bankCode = await bankCoaCode(bankAccountId);
-  return createBalancedJournal({
-    entryDate: paidAt,
-    refNumber: invoice.invoiceNumber,
-    projectId: invoice.projectId,
-    memo: `Payment ${invoice.invoiceNumber}`,
-    sourceType: "invoice_payment",
-    sourceId: invoice.id,
-    createdBy: userId,
-    lines: [
-      { accountCode: bankCode, debit: amount, credit: 0 },
-      { accountCode: "1100-99-0121", debit: 0, credit: amount },
-    ],
-  });
+  const executor = tx ?? db;
+  const bankCode = await bankCoaCode(executor, bankAccountId);
+  return createBalancedJournal(
+    {
+      entryDate: paidAt,
+      refNumber: invoice.invoiceNumber,
+      projectId: invoice.projectId,
+      memo: `Payment ${invoice.invoiceNumber}`,
+      sourceType: "invoice_payment",
+      sourceId: invoice.id,
+      createdBy: userId,
+      lines: [
+        { accountCode: bankCode, debit: amount, credit: 0 },
+        { accountCode: "1100-99-0121", debit: 0, credit: amount },
+      ],
+    },
+    tx,
+  );
 }

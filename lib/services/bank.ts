@@ -123,7 +123,7 @@ export async function categorizeBankTransaction(input: {
     | "tax"
     | "uncategorized";
   matchedInvoiceId?: string | null;
-}) {
+}): Promise<{ ok: true; warning?: string }> {
   await db
     .update(bankTransactions)
     .set({
@@ -147,6 +147,8 @@ export async function categorizeBankTransaction(input: {
       });
     }
   }
+
+  let warning: string | undefined;
 
   if (input.category === "fee" || input.category === "cogs") {
     const txn = await db.query.bankTransactions.findFirst({
@@ -177,11 +179,14 @@ export async function categorizeBankTransaction(input: {
             { accountCode: bankCode, debit: 0, credit: txn.amount },
           ],
         });
-      } catch {
-        // COA may be incomplete
+      } catch (err) {
+        warning =
+          err instanceof Error
+            ? `Categorized, but journal failed: ${err.message}`
+            : "Categorized, but journal failed (COA may be incomplete)";
       }
     }
   }
 
-  return { ok: true };
+  return warning ? { ok: true, warning } : { ok: true };
 }

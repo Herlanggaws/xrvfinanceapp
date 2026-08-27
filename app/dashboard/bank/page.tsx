@@ -18,6 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ToastActionForm } from "@/components/toast-action-form";
 
 export default async function BankPage() {
   const [banks, txnRows, openInvoices, unreconciled] = await Promise.all([
@@ -52,7 +53,11 @@ export default async function BankPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={importBankTransactionsAction} className="space-y-4">
+          <ToastActionForm
+            action={importBankTransactionsAction}
+            successMessage="Import complete"
+            className="space-y-4"
+          >
             <div className="space-y-2">
               <Label htmlFor="bankAccountId">Bank account</Label>
               <select
@@ -81,7 +86,7 @@ export default async function BankPage() {
               />
             </div>
             <Button type="submit">Import</Button>
-          </form>
+          </ToastActionForm>
         </CardContent>
       </Card>
 
@@ -103,8 +108,9 @@ export default async function BankPage() {
               <Badge variant={txn.side === "CR" ? "success" : "muted"}>
                 {txn.side}
               </Badge>
-              <form
+              <ToastActionForm
                 action={categorizeBankTxnAction}
+                successMessage="Saved"
                 className="flex flex-wrap gap-2"
               >
                 <input type="hidden" name="id" value={txn.id} />
@@ -137,7 +143,7 @@ export default async function BankPage() {
                 <Button type="submit" size="sm" variant="secondary">
                   Save
                 </Button>
-              </form>
+              </ToastActionForm>
             </div>
           ))}
           {txnRows.length === 0 ? (

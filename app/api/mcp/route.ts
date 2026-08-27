@@ -149,7 +149,11 @@ const mcpHandler = createMcpHandler(
       },
       async ({ limit }) => {
         try {
-          return asText({ invoices: await listInvoices(limit ?? 100) });
+          const { items: invoices } = await listInvoices({
+            pageSize: limit ?? 100,
+            includeVoided: true,
+          });
+          return asText({ invoices });
         } catch (error) {
           return asError(error);
         }
