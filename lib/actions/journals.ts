@@ -4,10 +4,14 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/actions/auth";
 import {
   createJournal,
+  deleteJournal,
   getProfitAndLoss as getProfitAndLossService,
   getProjectPnl as getProjectPnlService,
   getTrialBalance as getTrialBalanceService,
+  listJournalProjectLabels as listJournalProjectLabelsService,
+  listJournals as listJournalsService,
   listRecentJournals as listRecentJournalsService,
+  type ListJournalsInput,
 } from "@/lib/services/journals";
 import { toRupiah } from "@/lib/money";
 
@@ -55,4 +59,26 @@ export async function getProjectPnl(year: number) {
 export async function listRecentJournals(limit = 50) {
   await requireUser();
   return listRecentJournalsService(limit);
+}
+
+export async function listJournals(input: ListJournalsInput = {}) {
+  await requireUser();
+  return listJournalsService(input);
+}
+
+export async function listJournalProjectLabels() {
+  await requireUser();
+  return listJournalProjectLabelsService();
+}
+
+export async function deleteJournalAction(formData: FormData) {
+  await requireUser();
+  const journalId = String(formData.get("journalId") ?? "").trim();
+  if (!journalId) {
+    throw new Error("Journal id is required");
+  }
+
+  await deleteJournal(journalId);
+  revalidatePath("/dashboard/journals");
+  revalidatePath("/dashboard/reports");
 }

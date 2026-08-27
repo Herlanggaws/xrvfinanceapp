@@ -1,9 +1,18 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts, journalEntries, journalLines } from "@/db/schema";
 import { createBalancedJournal } from "@/lib/journals";
 import { toRupiah } from "@/lib/money";
 import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
+
+export type ListJournalsInput = {
+  q?: string;
+  year?: number;
+  month?: number;
+  project?: string;
+  page?: number;
+  pageSize?: number;
+};
 
 export async function createJournal(input: {
   entryDate: string;
@@ -148,4 +157,94 @@ export async function listRecentJournals(limit = 50) {
       },
     },
   });
+}
+
+function buildJournalFilters(input: ListJournalsInput) {
+  const conditions = [];
+
+  if (input.year != null) {
+    conditions.push(eq(journalEntries.year, input.year));
+  }
+  if (input.month != null) {
+    conditions.push(eq(journalEntries.month, input.month));
+  }
+  if (input.project === "Unassigned" || input.project === "") {
+    conditions.push(isNull(journalEntries.projectLabel));
+  } else if (input.project) {
+    conditions.push(eq(journalEntries.projectLabel, input.project));
+  }
+  if (input.q?.trim()) {
+    const pattern = `%${input.q.trim()}%`;
+    conditions.push(
+      or(
+        ilike(journalEntries.refNumber, pattern),
+        ilike(journalEntries.memo, pattern),
+        ilike(journalEntries.projectLabel, pattern),
+      )!,
+    );
+  }
+
+  return conditions.length > 0 ? and(...conditions) : undefined;
+}
+
+export async function listJournals(input: ListJournalsInput = {}) {
+  const pageSize = input.pageSize && input.pageSize > 0 ? input.pageSize : 20;
+  const page = input.page && input.page > 0 ? input.page : 1;
+  const where = buildJournalFilters(input);
+
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(journalEntries)
+    .where(where);
+
+  const total = Number(countRow?.count ?? 0);
+  const items = await db.query.journalEntries.findMany({
+    where: where ?? undefined,
+    orderBy: [desc(journalEntries.entryDate), desc(journalEntries.createdAt)],
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
+    with: {
+      lines: {
+        with: { account: true },
+        orderBy: (lines, { asc }) => [asc(lines.lineNo)],
+      },
+    },
+  });
+
+  return { items, total, page, pageSize };
+}
+
+export async function listJournalProjectLabels() {
+  const rows = await db
+    .selectDistinct({ projectLabel: journalEntries.projectLabel })
+    .from(journalEntries)
+    .orderBy(journalEntries.projectLabel);
+
+  return rows.map((r) => r.projectLabel);
+}
+
+const DELETABLE_SOURCE_TYPES = new Set(["manual", "excel_jurnal"]);
+
+export function isJournalDeletable(sourceType: string | null | undefined) {
+  if (sourceType == null || sourceType === "") return true;
+  return DELETABLE_SOURCE_TYPES.has(sourceType);
+}
+
+export async function deleteJournal(journalId: string) {
+  const entry = await db.query.journalEntries.findFirst({
+    where: eq(journalEntries.id, journalId),
+  });
+
+  if (!entry) {
+    throw new Error("Journal not found");
+  }
+
+  if (!isJournalDeletable(entry.sourceType)) {
+    throw new Error(
+      `Cannot delete journal with source "${entry.sourceType}". Reverse it or fix the source document instead.`,
+    );
+  }
+
+  await db.delete(journalEntries).where(eq(journalEntries.id, journalId));
+  return entry;
 }
