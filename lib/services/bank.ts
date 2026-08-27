@@ -32,8 +32,78 @@ function normalizeDate(raw: string): string | null {
   return null;
 }
 
-export async function listBankAccounts() {
-  return db.select().from(bankAccounts).orderBy(bankAccounts.name);
+export async function listBankAccounts(input: {
+  includeInactive?: boolean;
+} = {}) {
+  if (input.includeInactive) {
+    return db.select().from(bankAccounts).orderBy(bankAccounts.name);
+  }
+  return db
+    .select()
+    .from(bankAccounts)
+    .where(eq(bankAccounts.isActive, true))
+    .orderBy(bankAccounts.name);
+}
+
+export async function createBankAccount(input: {
+  code: string;
+  name: string;
+  accountNumber?: string | null;
+  coaAccountId?: string | null;
+}) {
+  const code = input.code.trim().toUpperCase();
+  const name = input.name.trim();
+  if (!code) throw new Error("Code is required");
+  if (!name) throw new Error("Name is required");
+
+  const [row] = await db
+    .insert(bankAccounts)
+    .values({
+      code,
+      name,
+      accountNumber: input.accountNumber?.trim() || null,
+      coaAccountId: input.coaAccountId || null,
+      isActive: true,
+    })
+    .returning();
+  return row;
+}
+
+export async function updateBankAccount(input: {
+  id: string;
+  name: string;
+  accountNumber?: string | null;
+  coaAccountId?: string | null;
+}) {
+  if (!input.id) throw new Error("Bank account id is required");
+  const name = input.name.trim();
+  if (!name) throw new Error("Name is required");
+
+  const [row] = await db
+    .update(bankAccounts)
+    .set({
+      name,
+      accountNumber: input.accountNumber?.trim() || null,
+      coaAccountId: input.coaAccountId || null,
+    })
+    .where(eq(bankAccounts.id, input.id))
+    .returning();
+  if (!row) throw new Error("Bank account not found");
+  return row;
+}
+
+export async function setBankAccountActive(input: {
+  id: string;
+  isActive: boolean;
+}) {
+  if (!input.id) throw new Error("Bank account id is required");
+  const [row] = await db
+    .update(bankAccounts)
+    .set({ isActive: input.isActive })
+    .where(eq(bankAccounts.id, input.id))
+    .returning();
+  if (!row) throw new Error("Bank account not found");
+  return row;
 }
 
 export type ListBankTransactionsInput = {

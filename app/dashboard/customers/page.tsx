@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { listCustomers } from "@/lib/services/customers";
 import { AddCustomerDialog } from "@/components/add-customer-dialog";
 import { CustomersFilters } from "@/components/customers-filters";
+import { DeleteCustomerButton } from "@/components/delete-customer-button";
 import { EditCustomerDialog } from "@/components/edit-customer-dialog";
 import { ListPagination } from "@/components/list-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -83,7 +84,7 @@ export default async function CustomersPage({
                   <TableHead>Name</TableHead>
                   <TableHead>Notes</TableHead>
                   <TableHead>Updated</TableHead>
-                  <TableHead className="w-[100px]" />
+                  <TableHead className="w-[180px]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -97,7 +98,13 @@ export default async function CustomersPage({
                       {formatDate(c.updatedAt)}
                     </TableCell>
                     <TableCell>
-                      <EditCustomerDialog customer={c} />
+                      <div className="flex flex-wrap gap-2">
+                        <EditCustomerDialog customer={c} />
+                        <DeleteCustomerButton
+                          customerId={c.id}
+                          customerName={c.name}
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

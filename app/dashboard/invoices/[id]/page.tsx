@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { bankAccounts, customers, invoices } from "@/db/schema";
 import { recordPaymentAction, updateInvoiceAction } from "@/lib/actions/finance";
@@ -36,10 +36,14 @@ export default async function InvoiceDetailPage({
         },
       },
     }),
-    db.select().from(bankAccounts),
+    db
+      .select()
+      .from(bankAccounts)
+      .where(eq(bankAccounts.isActive, true)),
     db
       .select({ id: customers.id, name: customers.name })
       .from(customers)
+      .where(isNull(customers.deletedAt))
       .orderBy(asc(customers.name)),
   ]);
 

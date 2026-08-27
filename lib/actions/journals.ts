@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/actions/auth";
 import {
   createJournal,
   deleteJournal,
+  getBalanceSheet as getBalanceSheetService,
   getProfitAndLoss as getProfitAndLossService,
   getProjectPnl as getProjectPnlService,
   getTrialBalance as getTrialBalanceService,
@@ -47,14 +48,19 @@ export async function getTrialBalance(year: number, month?: number) {
   return getTrialBalanceService(year, month);
 }
 
-export async function getProfitAndLoss(year: number) {
+export async function getProfitAndLoss(year: number, month?: number) {
   await requireUser();
-  return getProfitAndLossService(year);
+  return getProfitAndLossService(year, month);
 }
 
-export async function getProjectPnl(year: number) {
+export async function getBalanceSheet(year: number, month?: number) {
   await requireUser();
-  return getProjectPnlService(year);
+  return getBalanceSheetService(year, month);
+}
+
+export async function getProjectPnl(year: number, month?: number) {
+  await requireUser();
+  return getProjectPnlService(year, month);
 }
 
 export async function listRecentJournals(limit = 50) {

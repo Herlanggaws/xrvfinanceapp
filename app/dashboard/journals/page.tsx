@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { asc } from "drizzle-orm";
+import { asc, and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts } from "@/db/schema";
 import {
@@ -11,6 +11,7 @@ import {
   isJournalDeletable,
   isJournalReversible,
 } from "@/lib/services/journals";
+import { getDefaultYear } from "@/lib/services/settings";
 import { AddJournalDialog } from "@/components/add-journal-dialog";
 import { JournalEntryCard } from "@/components/journal-entry-card";
 import {
@@ -45,8 +46,7 @@ export default async function JournalsPage({
   searchParams: SearchParams;
 }) {
   const params = await searchParams;
-  const now = new Date();
-  const currentYear = now.getFullYear();
+  const currentYear = await getDefaultYear();
 
   const q = firstParam(params.q)?.trim() || undefined;
   const yearParam = firstParam(params.year);
@@ -62,12 +62,13 @@ export default async function JournalsPage({
     db
       .select({ code: accounts.code, name: accounts.name })
       .from(accounts)
+      .where(and(eq(accounts.isActive, true), eq(accounts.isHeader, false)))
       .orderBy(asc(accounts.code)),
     listJournalProjectLabels(),
     listJournals({ q, year, month, project, page, pageSize: 20 }),
   ]);
 
-  const leafAccounts = coa.filter((a) => a.code.includes("-"));
+  const leafAccounts = coa;
   const projects = projectLabels.filter((p): p is string => Boolean(p));
   const years = Array.from(
     new Set([

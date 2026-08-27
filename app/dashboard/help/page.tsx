@@ -1,0 +1,292 @@
+import Link from "next/link";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
+const sections = [
+  { id: "setup", label: "1. Setup awal" },
+  { id: "invoice", label: "2. Buat invoice" },
+  { id: "payment", label: "3. Terima pembayaran" },
+  { id: "bank", label: "4. Bank reconcile" },
+  { id: "journals", label: "5. Jurnal" },
+  { id: "reports", label: "6. Laporan & export" },
+] as const;
+
+export default function HelpPage() {
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold">Panduan pemakaian</h1>
+        <p className="text-sm text-stone-500">
+          Alur input harian supaya data AR, bank, dan jurnal tetap sinkron
+        </p>
+      </div>
+
+      <nav aria-label="Daftar isi panduan">
+        <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          {sections.map((section) => (
+            <li key={section.id}>
+              <a
+                href={`#${section.id}`}
+                className="text-stone-600 underline-offset-4 hover:text-stone-900 hover:underline"
+              >
+                {section.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <GuideSection
+        id="setup"
+        title="1. Setup awal"
+        description="Lakukan sekali (atau saat ada perubahan master data) sebelum input transaksi."
+      >
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
+          <li>
+            Buka{" "}
+            <GuideLink href="/dashboard/settings">Settings</GuideLink> — isi
+            nama perusahaan, tahun default laporan, dan rate PPh Final.
+          </li>
+          <li>
+            Kelola chart of accounts di{" "}
+            <GuideLink href="/dashboard/accounts">Accounts</GuideLink> (dari
+            Settings atau langsung). Nonaktifkan akun yang tidak dipakai.
+          </li>
+          <li>
+            Daftarkan rekening kas/bank di{" "}
+            <GuideLink href="/dashboard/bank/accounts">Bank accounts</GuideLink>{" "}
+            dan hubungkan ke akun COA yang sesuai.
+          </li>
+          <li>
+            Tambah pelanggan di{" "}
+            <GuideLink href="/dashboard/customers">Customers</GuideLink>.
+          </li>
+          <li>
+            (Opsional) Buat project di{" "}
+            <GuideLink href="/dashboard/projects">Projects</GuideLink> agar
+            invoice dan P&amp;L per project rapi.
+          </li>
+        </ol>
+      </GuideSection>
+
+      <GuideSection
+        id="invoice"
+        title="2. Buat invoice"
+        description="Invoice menaikkan piutang (AR). Status awal biasanya BL (belum lunas)."
+      >
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
+          <li>Pastikan customer (dan project, jika dipakai) sudah ada.</li>
+          <li>
+            Buka{" "}
+            <GuideLink href="/dashboard/invoices">Invoices</GuideLink> →{" "}
+            <strong className="font-medium text-stone-900">Add invoice</strong>.
+          </li>
+          <li>
+            Isi nomor, tanggal, customer, amount, periode, dan project
+            (opsional).
+          </li>
+          <li>
+            Setelah tersimpan, status <BadgeInline>BL</BadgeInline>. Jurnal AR
+            otomatis muncul di Journals.
+          </li>
+          <li>
+            Edit invoice hanya jika belum ada pembayaran. Void memakai tombol
+            Void di detail invoice (membatalkan + reverse jurnal terkait).
+          </li>
+        </ol>
+        <p className="mt-3 text-sm text-stone-500">
+          Filter list: search, status L/BL, tahun, aging, dan tampilkan voided.
+        </p>
+      </GuideSection>
+
+      <GuideSection
+        id="payment"
+        title="3. Terima pembayaran"
+        description="Catat uang masuk ke invoice supaya status beralih ke L saat lunas."
+      >
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
+          <li>
+            Buka detail invoice dari daftar{" "}
+            <GuideLink href="/dashboard/invoices">Invoices</GuideLink>.
+          </li>
+          <li>
+            Di form pembayaran: isi tanggal, amount, dan rekening bank tujuan.
+          </li>
+          <li>
+            Submit — amount paid bertambah; jika lunas, status jadi{" "}
+            <BadgeInline>L</BadgeInline>. Jurnal kas/bank otomatis tercatat.
+          </li>
+          <li>
+            Salah input? Hapus payment dari detail invoice (jurnal terkait ikut
+            di-reverse).
+          </li>
+        </ol>
+      </GuideSection>
+
+      <GuideSection
+        id="bank"
+        title="4. Bank reconcile"
+        description="Import mutasi lalu cocokkan ke invoice/pembayaran yang sudah ada."
+      >
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
+          <li>
+            Pastikan rekening ada di{" "}
+            <GuideLink href="/dashboard/bank/accounts">Bank accounts</GuideLink>
+            .
+          </li>
+          <li>
+            Buka <GuideLink href="/dashboard/bank">Bank</GuideLink> →{" "}
+            <strong className="font-medium text-stone-900">Import</strong>.
+          </li>
+          <li>
+            Paste baris CSV/TSV: tanggal, deskripsi, amount, side (CR/DB).
+            Duplikat biasanya di-skip.
+          </li>
+          <li>
+            Tab <strong className="font-medium text-stone-900">Queue</strong> =
+            belum match. Pilih mutasi → cocokkan ke invoice outstanding.
+          </li>
+          <li>
+            Tab{" "}
+            <strong className="font-medium text-stone-900">History</strong> =
+            yang sudah di-reconcile. Dashboard menampilkan jumlah unreconciled.
+          </li>
+        </ol>
+      </GuideSection>
+
+      <GuideSection
+        id="journals"
+        title="5. Jurnal"
+        description="Buku besar double-entry. Banyak jurnal dibuat otomatis; manual untuk koreksi."
+      >
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
+          <li>
+            Invoice issue, payment, dan beberapa aksi bank membuat jurnal
+            otomatis — cek di{" "}
+            <GuideLink href="/dashboard/journals">Journals</GuideLink>.
+          </li>
+          <li>
+            Koreksi manual:{" "}
+            <strong className="font-medium text-stone-900">Add journal</strong> —
+            isi tanggal, memo, project (opsional), dan baris debit/credit yang
+            balance.
+          </li>
+          <li>
+            Filter by tahun, bulan, source, project. Hapus hanya untuk jurnal
+            yang boleh dihapus (biasanya manual/excel).
+          </li>
+          <li>
+            Reverse entry dipakai untuk membatalkan jurnal tanpa menghapus
+            history.
+          </li>
+        </ol>
+      </GuideSection>
+
+      <GuideSection
+        id="reports"
+        title="6. Laporan & export"
+        description="Pakai setelah transaksi bulan/tahun sudah masuk."
+      >
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
+          <li>
+            <GuideLink href="/dashboard/reports">Reports</GuideLink> — P&amp;L,
+            Trial Balance, Balance Sheet, Project P&amp;L. Filter tahun dan
+            bulan.
+          </li>
+          <li>
+            <GuideLink href="/dashboard/export">Export</GuideLink> — unduh CSV
+            invoices, journals, trial balance, atau P&amp;L (tahun default dari
+            Settings).
+          </li>
+          <li>
+            <GuideLink href="/dashboard">Dashboard</GuideLink> — ringkasan
+            invoiced / paid / outstanding AR / unreconciled bank, plus aging.
+            Klik kartu untuk drill-down ke list terkait.
+          </li>
+        </ol>
+      </GuideSection>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Istilah singkat</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="font-medium text-stone-900">BL</dt>
+              <dd className="text-stone-600">Belum lunas (ada sisa piutang)</dd>
+            </div>
+            <div>
+              <dt className="font-medium text-stone-900">L</dt>
+              <dd className="text-stone-600">Lunas</dd>
+            </div>
+            <div>
+              <dt className="font-medium text-stone-900">AR</dt>
+              <dd className="text-stone-600">
+                Accounts receivable — piutang customer
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium text-stone-900">COA</dt>
+              <dd className="text-stone-600">
+                Chart of accounts — daftar akun jurnal
+              </dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function GuideSection({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card id={id} className="scroll-mt-6">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+function GuideLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className="font-medium text-stone-900 underline-offset-4 hover:underline"
+    >
+      {children}
+    </Link>
+  );
+}
+
+function BadgeInline({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="rounded bg-stone-100 px-1.5 py-0.5 font-medium text-stone-800">
+      {children}
+    </span>
+  );
+}

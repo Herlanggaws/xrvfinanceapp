@@ -1,12 +1,19 @@
+import Link from "next/link";
+import { Suspense } from "react";
 import {
+  getBalanceSheet,
   getProfitAndLoss,
   getProjectPnl,
   getTrialBalance,
 } from "@/lib/actions/journals";
 import { formatIdr } from "@/lib/money";
+import { getDefaultYear } from "@/lib/services/settings";
+import { InfoTooltip } from "@/components/info-tooltip";
+import { ReportsFilters } from "@/components/reports-filters";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterSkeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -14,55 +21,104 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function firstParam(value: string | string[] | undefined) {
+  if (Array.isArray(value)) return value[0];
+  return value;
+}
+
+function parseYear(value: string | undefined, fallback: number) {
+  if (!value) return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 1900 ? Math.trunc(n) : fallback;
+}
+
+function parseMonth(value: string | undefined) {
+  if (!value) return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1 && n <= 12 ? Math.trunc(n) : undefined;
+}
+
+function periodLabel(year: number, month?: number) {
+  if (month == null) return String(year);
+  return `${year} YTD through ${String(month).padStart(2, "0")}`;
+}
+
+function exportHref(
+  kind: "journals" | "trial-balance" | "pnl",
+  year: number,
+  month?: number,
+) {
+  const params = new URLSearchParams({ year: String(year) });
+  if (month != null) params.set("month", String(month));
+  return `/api/export/${kind}?${params.toString()}`;
+}
 
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string }>;
+  searchParams: SearchParams;
 }) {
   const params = await searchParams;
-  const year = Number(params.year ?? new Date().getFullYear());
+  const defaultYear = await getDefaultYear();
+  const year = parseYear(firstParam(params.year), defaultYear);
+  const month = parseMonth(firstParam(params.month));
+  const tabParam = firstParam(params.tab);
+  const tab =
+    tabParam === "bs" || tabParam === "tb" || tabParam === "project"
+      ? tabParam
+      : "pnl";
 
-  const [tb, pnl, projectPnl] = await Promise.all([
-    getTrialBalance(year),
-    getProfitAndLoss(year),
-    getProjectPnl(year),
+  const years = [defaultYear, defaultYear - 1, defaultYear - 2, defaultYear - 3];
+  if (!years.includes(year)) years.unshift(year);
+
+  const [tb, pnl, bs, projectPnl] = await Promise.all([
+    getTrialBalance(year, month),
+    getProfitAndLoss(year, month),
+    getBalanceSheet(year, month),
+    getProjectPnl(year, month),
   ]);
 
   const debitTotal = tb.reduce((s, r) => s + r.debit, 0);
   const creditTotal = tb.reduce((s, r) => s + r.credit, 0);
+  const label = periodLabel(year, month);
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Reports</h1>
-          <p className="text-sm text-stone-500">
-            Trial balance, P&L, and project profitability
-          </p>
-        </div>
-        <form className="flex items-end gap-2">
-          <div className="space-y-1">
-            <Label htmlFor="year">Year</Label>
-            <Input
-              id="year"
-              name="year"
-              type="number"
-              defaultValue={year}
-              className="h-9 w-24"
-            />
-          </div>
-          <Button type="submit" size="sm" className="h-9">
-            Apply
-          </Button>
-        </form>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Reports</h1>
+        <p className="text-sm text-stone-500">
+          P&L, balance sheet, trial balance, and project profitability
+        </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <Suspense fallback={<FilterSkeleton />}>
+        <ReportsFilters years={years} defaultYear={defaultYear} />
+      </Suspense>
+
+      {tab === "pnl" ? (
         <Card>
-          <CardHeader>
-            <CardTitle>Profit & Loss {year}</CardTitle>
-            <CardDescription>Includes PPh Final 0.5%</CardDescription>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <CardTitle>Profit & Loss — {label}</CardTitle>
+                <InfoTooltip content="Laporan laba rugi dari jurnal: pendapatan (41/71), COGS (51), beban (61/72), lalu PPh Final 0.5% dari revenue. Filter bulan = akumulasi YTD sampai bulan tersebut." />
+              </div>
+              <CardDescription>Includes PPh Final 0.5%</CardDescription>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <a href={exportHref("pnl", year, month)}>Export CSV</a>
+            </Button>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <Row label="Revenue" value={formatIdr(pnl.revenue)} />
@@ -81,96 +137,180 @@ export default async function ReportsPage({
             />
           </CardContent>
         </Card>
+      ) : null}
 
+      {tab === "bs" ? (
         <Card>
-          <CardHeader>
-            <CardTitle>Balance sheet snapshot</CardTitle>
-            <CardDescription>
-              Net from journal balances (assets positive = debit)
-            </CardDescription>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <CardTitle>Balance sheet — {label}</CardTitle>
+                <InfoTooltip content="Neraca dari saldo akun BS di trial balance: aset (1xxx), liabilitas (2xxx), ekuitas (3xxx). Laba tahun berjalan dan PPh Final dihitung dari P&L agar A = L + E tetap tertutup." />
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-stone-500">
+                <span>Assets = Liabilities + Equity</span>
+                {bs.balanced ? (
+                  <Badge variant="success">Balanced</Badge>
+                ) : (
+                  <Badge variant="warning">Out of balance</Badge>
+                )}
+              </div>
+            </div>
           </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            {tb
-              .filter((r) => r.statementType === "BS" && r.balance !== 0)
-              .slice(0, 20)
-              .map((r) => (
-                <Row
-                  key={r.code}
-                  label={`${r.code} ${r.name}`}
-                  value={formatIdr(r.balance)}
-                />
-              ))}
-            {tb.filter((r) => r.statementType === "BS" && r.balance !== 0)
-              .length === 0 ? (
-              <p className="text-stone-500">No BS balances yet.</p>
-            ) : null}
+          <CardContent className="space-y-8">
+            <BalanceSection
+              title="Assets"
+              tooltip="Akun aset (kode 1xxx): kas, bank, piutang, dll. Saldo = debit − credit."
+              lines={bs.assets}
+              total={bs.totals.assets}
+            />
+            <BalanceSection
+              title="Liabilities"
+              tooltip="Akun liabilitas (kode 2xxx) plus PPh Final terutang yang dihitung dari P&L. Saldo = credit − debit."
+              lines={bs.liabilities}
+              total={bs.totals.liabilities}
+            />
+            <BalanceSection
+              title="Equity"
+              tooltip="Akun ekuitas (kode 3xxx) plus laba tahun berjalan dari P&L. Akun Laba Berjalan di COA diganti plug computed agar tidak double-count."
+              lines={bs.equity}
+              total={bs.totals.equity}
+            />
+            <div className="space-y-2 border-t border-stone-200 pt-4 text-sm">
+              <Row
+                label="Total assets"
+                value={formatIdr(bs.totals.assets)}
+                strong
+              />
+              <Row
+                label="Total liabilities + equity"
+                value={formatIdr(bs.totals.liabilitiesPlusEquity)}
+                strong
+              />
+              {!bs.balanced ? (
+                <p className="text-xs text-amber-700">
+                  Difference{" "}
+                  {formatIdr(
+                    Math.abs(
+                      bs.totals.assets - bs.totals.liabilitiesPlusEquity,
+                    ),
+                  )}
+                </p>
+              ) : null}
+            </div>
           </CardContent>
         </Card>
-      </div>
+      ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>P&L by project</CardTitle>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[600px] text-left text-sm">
-            <thead className="border-b border-stone-200 text-stone-500">
-              <tr>
-                <th className="py-2 font-medium">Project</th>
-                <th className="py-2 font-medium">Revenue</th>
-                <th className="py-2 font-medium">Cost</th>
-                <th className="py-2 font-medium">Profit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {projectPnl.map((p) => (
-                <tr key={p.project} className="border-b border-stone-100">
-                  <td className="py-2">{p.project}</td>
-                  <td className="py-2">{formatIdr(p.revenue)}</td>
-                  <td className="py-2">{formatIdr(p.cost)}</td>
-                  <td className="py-2 font-medium">{formatIdr(p.profit)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {projectPnl.length === 0 ? (
-            <p className="text-sm text-stone-500">No project activity yet.</p>
-          ) : null}
-        </CardContent>
-      </Card>
+      {tab === "tb" ? (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <CardTitle>Trial balance — {label}</CardTitle>
+                <InfoTooltip content="Neraca saldo: total debit dan credit per akun dari jurnal di periode (tahun penuh atau YTD sampai bulan). Balance = debit − credit. Dipakai sebagai dasar P&L dan balance sheet." />
+              </div>
+              <CardDescription>
+                Debit {formatIdr(debitTotal)} · Credit {formatIdr(creditTotal)}
+              </CardDescription>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <a href={exportHref("trial-balance", year, month)}>Export CSV</a>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {tb.length > 0 ? (
+              <Table className="min-w-[700px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>COA</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Debit</TableHead>
+                    <TableHead>Credit</TableHead>
+                    <TableHead>Balance</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {tb.map((r) => (
+                    <TableRow key={r.code}>
+                      <TableCell>{r.code}</TableCell>
+                      <TableCell>{r.name}</TableCell>
+                      <TableCell className="tabular-nums">
+                        {r.debit ? formatIdr(r.debit) : ""}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {r.credit ? formatIdr(r.credit) : ""}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {formatIdr(r.balance)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState title="No trial balance rows for this period." />
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Trial balance {year}</CardTitle>
-          <CardDescription>
-            Debit {formatIdr(debitTotal)} · Credit {formatIdr(creditTotal)}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="border-b border-stone-200 text-stone-500">
-              <tr>
-                <th className="py-2 font-medium">COA</th>
-                <th className="py-2 font-medium">Name</th>
-                <th className="py-2 font-medium">Debit</th>
-                <th className="py-2 font-medium">Credit</th>
-                <th className="py-2 font-medium">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tb.map((r) => (
-                <tr key={r.code} className="border-b border-stone-100">
-                  <td className="py-2">{r.code}</td>
-                  <td className="py-2">{r.name}</td>
-                  <td className="py-2">{r.debit ? formatIdr(r.debit) : ""}</td>
-                  <td className="py-2">{r.credit ? formatIdr(r.credit) : ""}</td>
-                  <td className="py-2">{formatIdr(r.balance)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
+      {tab === "project" ? (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <CardTitle>P&L by project — {label}</CardTitle>
+                <InfoTooltip content="Profitabilitas per label project di jurnal: revenue (akun 41) dikurangi cost (akun 51/61). Baris Unassigned untuk jurnal tanpa project." />
+              </div>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <a href={exportHref("journals", year, month)}>
+                Export journals CSV
+              </a>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {projectPnl.length > 0 ? (
+              <Table className="min-w-[600px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Revenue</TableHead>
+                    <TableHead>Cost</TableHead>
+                    <TableHead>Profit</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {projectPnl.map((p) => (
+                    <TableRow key={p.project}>
+                      <TableCell>{p.project}</TableCell>
+                      <TableCell className="tabular-nums">
+                        {formatIdr(p.revenue)}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {formatIdr(p.cost)}
+                      </TableCell>
+                      <TableCell className="font-medium tabular-nums">
+                        {formatIdr(p.profit)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState title="No project activity yet." />
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <p className="text-xs text-stone-500">
+        Need all exports?{" "}
+        <Link href="/dashboard/export" className="underline underline-offset-2">
+          Open export page
+        </Link>
+      </p>
     </div>
   );
 }
@@ -187,7 +327,56 @@ function Row({
   return (
     <div className="flex justify-between gap-4">
       <span className="text-stone-600">{label}</span>
-      <span className={strong ? "font-semibold" : ""}>{value}</span>
+      <span className={`tabular-nums ${strong ? "font-semibold" : ""}`}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function BalanceSection({
+  title,
+  tooltip,
+  lines,
+  total,
+}: {
+  title: string;
+  tooltip: string;
+  lines: Array<{
+    code: string;
+    name: string;
+    amount: number;
+    isComputed?: boolean;
+  }>;
+  total: number;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-1.5">
+        <h3 className="text-sm font-semibold text-stone-800">{title}</h3>
+        <InfoTooltip content={tooltip} label={`About ${title}`} />
+      </div>
+      {lines.length > 0 ? (
+        <div className="space-y-2 text-sm">
+          {lines.map((line) => (
+            <div key={line.code} className="flex justify-between gap-4">
+              <span className="text-stone-600">
+                {line.isComputed ? line.name : `${line.code} ${line.name}`}
+              </span>
+              <span className="tabular-nums">{formatIdr(line.amount)}</span>
+            </div>
+          ))}
+          <Row
+            label={`Total ${title.toLowerCase()}`}
+            value={formatIdr(total)}
+            strong
+          />
+        </div>
+      ) : (
+        <p className="text-sm text-stone-500">
+          No {title.toLowerCase()} balances.
+        </p>
+      )}
     </div>
   );
 }

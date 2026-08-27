@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { invoices } from "@/db/schema";
@@ -12,6 +13,7 @@ import { BankTxnRow } from "@/components/bank-txn-row";
 import { ImportBankDialog } from "@/components/import-bank-dialog";
 import { ListPagination } from "@/components/list-pagination";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterSkeleton } from "@/components/ui/skeleton";
 import {
@@ -83,6 +85,9 @@ export default async function BankPage({
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <Button asChild variant="outline">
+            <Link href="/dashboard/bank/accounts">Manage accounts</Link>
+          </Button>
           {unreconciled > 0 ? (
             <Badge variant="warning">{unreconciled} unreconciled</Badge>
           ) : (

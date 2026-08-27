@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { asc } from "drizzle-orm";
+import { asc, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { customers } from "@/db/schema";
-import { listInvoiceYears, listInvoices } from "@/lib/services/invoices";
+import {
+  listInvoiceYears,
+  listInvoices,
+  parseArAgingBucket,
+} from "@/lib/services/invoices";
+import { getDefaultYear } from "@/lib/services/settings";
 import { formatIdr } from "@/lib/money";
 import { AddInvoiceDialog } from "@/components/add-invoice-dialog";
-import {
-  InvoicesFilters,
-} from "@/components/invoices-filters";
+import { InvoicesFilters } from "@/components/invoices-filters";
 import { ListPagination } from "@/components/list-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,12 +40,12 @@ export default async function InvoicesPage({
     status?: string;
     year?: string;
     voided?: string;
+    aging?: string;
     page?: string;
   }>;
 }) {
   const params = await searchParams;
-  const now = new Date();
-  const defaultYear = now.getFullYear();
+  const defaultYear = await getDefaultYear();
 
   const q = params.q?.trim() || undefined;
   const status =
@@ -55,16 +58,22 @@ export default async function InvoicesPage({
         ? Number(yearParam)
         : defaultYear;
   const includeVoided = params.voided === "include";
+  const aging = parseArAgingBucket(params.aging);
   const page = Math.max(1, Number(params.page ?? "1") || 1);
 
   const [customerRows, yearRows, listed] = await Promise.all([
-    db.select({ id: customers.id, name: customers.name }).from(customers).orderBy(asc(customers.name)),
+    db
+      .select({ id: customers.id, name: customers.name })
+      .from(customers)
+      .where(isNull(customers.deletedAt))
+      .orderBy(asc(customers.name)),
     listInvoiceYears(),
     listInvoices({
       q,
       paymentStatus: status,
       year: year != null && Number.isFinite(year) ? year : undefined,
       includeVoided,
+      aging,
       page,
       pageSize: 25,
     }),
@@ -77,7 +86,12 @@ export default async function InvoicesPage({
 
   const { items: invoiceRows, total, pageSize } = listed;
   const hasActiveFilters = Boolean(
-    q || status || includeVoided || yearParam === "all" || (year != null && year !== defaultYear),
+    q ||
+      status ||
+      aging ||
+      includeVoided ||
+      yearParam === "all" ||
+      (year != null && year !== defaultYear),
   );
 
   return (

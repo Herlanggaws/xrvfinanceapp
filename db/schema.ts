@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 export const statementTypeEnum = pgEnum("statement_type", ["BS", "LR"]);
 export const invoiceOrderStatusEnum = pgEnum("invoice_order_status", [
@@ -54,6 +54,7 @@ export const accounts = pgTable(
     statementType: statementTypeEnum("statement_type").notNull(),
     isHeader: boolean("is_header").default(false).notNull(),
     parentCode: varchar("parent_code", { length: 32 }),
+    isActive: boolean("is_active").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -67,6 +68,7 @@ export const customers = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
     notes: text("notes"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -74,7 +76,11 @@ export const customers = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [uniqueIndex("customers_name_uidx").on(t.name)],
+  (t) => [
+    uniqueIndex("customers_name_uidx")
+      .on(t.name)
+      .where(sql`${t.deletedAt} is null`),
+  ],
 );
 
 export const projects = pgTable(
@@ -84,12 +90,26 @@ export const projects = pgTable(
     code: varchar("code", { length: 64 }).notNull(),
     name: text("name").notNull(),
     customerId: uuid("customer_id").references(() => customers.id),
+    isArchived: boolean("is_archived").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (t) => [uniqueIndex("projects_code_uidx").on(t.code)],
 );
+
+export const appSettings = pgTable("app_settings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyName: text("company_name").notNull(),
+  defaultYear: integer("default_year"),
+  pphRateBps: integer("pph_rate_bps").default(50).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
 
 export const bankAccounts = pgTable(
   "bank_accounts",

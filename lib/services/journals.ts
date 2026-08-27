@@ -14,6 +14,7 @@ import {
 } from "@/lib/journals";
 import { toRupiah } from "@/lib/money";
 import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
+import { getSettings } from "@/lib/services/settings";
 
 export type ListJournalsInput = {
   q?: string;
@@ -100,8 +101,8 @@ export async function getTrialBalance(year: number, month?: number) {
   }));
 }
 
-export async function getProfitAndLoss(year: number) {
-  const tb = await getTrialBalance(year);
+export async function getProfitAndLoss(year: number, month?: number) {
+  const tb = await getTrialBalance(year, month);
   const revenue = tb
     .filter((r) => r.code.startsWith("41") || r.code.startsWith("71"))
     .reduce((s, r) => s + r.credit - r.debit, 0);
@@ -113,7 +114,8 @@ export async function getProfitAndLoss(year: number) {
     .reduce((s, r) => s + r.debit - r.credit, 0);
   const grossProfit = revenue - cogs;
   const operatingProfit = grossProfit - expenses;
-  const pphFinal = Math.round(revenue * 0.005);
+  const settings = await getSettings();
+  const pphFinal = Math.round(revenue * (settings.pphRateBps / 10000));
   const earningAfterTax = operatingProfit - pphFinal;
 
   return {
@@ -127,7 +129,87 @@ export async function getProfitAndLoss(year: number) {
   };
 }
 
-export async function getProjectPnl(year: number) {
+export type BalanceSheetLine = {
+  code: string;
+  name: string;
+  amount: number;
+  isComputed?: boolean;
+};
+
+export async function getBalanceSheet(year: number, month?: number) {
+  const [tb, pnl] = await Promise.all([
+    getTrialBalance(year, month),
+    getProfitAndLoss(year, month),
+  ]);
+
+  const assets: BalanceSheetLine[] = [];
+  const liabilities: BalanceSheetLine[] = [];
+  const equity: BalanceSheetLine[] = [];
+
+  for (const row of tb) {
+    if (row.statementType !== "BS") continue;
+    const prefix = row.code.charAt(0);
+    if (prefix === "1") {
+      const amount = row.debit - row.credit;
+      if (amount === 0) continue;
+      assets.push({ code: row.code, name: row.name, amount });
+    } else if (prefix === "2") {
+      const amount = row.credit - row.debit;
+      if (amount === 0) continue;
+      liabilities.push({ code: row.code, name: row.name, amount });
+    } else if (prefix === "3") {
+      // Current-year earnings are plugged from P&L; skip the COA hold account.
+      if (row.code === "3100-99-0230") continue;
+      const amount = row.credit - row.debit;
+      if (amount === 0) continue;
+      equity.push({ code: row.code, name: row.name, amount });
+    }
+  }
+
+  if (pnl.pphFinal !== 0) {
+    liabilities.push({
+      code: "PPH",
+      name: "PPh Final terutang (computed)",
+      amount: pnl.pphFinal,
+      isComputed: true,
+    });
+  }
+
+  if (pnl.earningAfterTax !== 0) {
+    equity.push({
+      code: "CYE",
+      name: "Laba tahun berjalan (computed)",
+      amount: pnl.earningAfterTax,
+      isComputed: true,
+    });
+  }
+
+  const totalAssets = assets.reduce((s, r) => s + r.amount, 0);
+  const totalLiabilities = liabilities.reduce((s, r) => s + r.amount, 0);
+  const totalEquity = equity.reduce((s, r) => s + r.amount, 0);
+  const liabilitiesPlusEquity = totalLiabilities + totalEquity;
+  const balanced = Math.abs(totalAssets - liabilitiesPlusEquity) <= 1;
+
+  return {
+    assets,
+    liabilities,
+    equity,
+    totals: {
+      assets: totalAssets,
+      liabilities: totalLiabilities,
+      equity: totalEquity,
+      liabilitiesPlusEquity,
+    },
+    balanced,
+  };
+}
+
+export async function getProjectPnl(year: number, month?: number) {
+  const periodFilter =
+    month != null
+      ? sql`${journalEntries.year} = ${year} and ${journalEntries.month} <= ${month}`
+      : eq(journalEntries.year, year);
+
   const rows = await db
     .select({
       project: sql<string>`coalesce(${journalEntries.projectLabel}, 'Unassigned')`,
@@ -140,7 +222,7 @@ export async function getProjectPnl(year: number) {
       eq(journalLines.journalEntryId, journalEntries.id),
     )
     .innerJoin(accounts, eq(journalLines.accountId, accounts.id))
-    .where(eq(journalEntries.year, year))
+    .where(periodFilter)
     .groupBy(sql`coalesce(${journalEntries.projectLabel}, 'Unassigned')`)
     .orderBy(
       desc(
@@ -154,6 +236,115 @@ export async function getProjectPnl(year: number) {
     cost: Number(r.cost),
     profit: Number(r.revenue) - Number(r.cost),
   }));
+}
+
+function escapeCsvValue(value: string) {
+  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export async function exportJournalsCsv(input: {
+  year?: number;
+  month?: number;
+} = {}) {
+  const conditions = [];
+  if (input.year != null) {
+    conditions.push(eq(journalEntries.year, input.year));
+  }
+  if (input.month != null) {
+    conditions.push(sql`${journalEntries.month} <= ${input.month}`);
+  }
+  const where = conditions.length > 0 ? and(...conditions) : undefined;
+
+  const rows = await db
+    .select({
+      entryDate: journalEntries.entryDate,
+      refNumber: journalEntries.refNumber,
+      memo: journalEntries.memo,
+      projectLabel: journalEntries.projectLabel,
+      accountCode: accounts.code,
+      accountName: accounts.name,
+      debit: journalLines.debit,
+      credit: journalLines.credit,
+    })
+    .from(journalLines)
+    .innerJoin(
+      journalEntries,
+      eq(journalLines.journalEntryId, journalEntries.id),
+    )
+    .innerJoin(accounts, eq(journalLines.accountId, accounts.id))
+    .where(where)
+    .orderBy(
+      journalEntries.entryDate,
+      journalEntries.createdAt,
+      journalLines.lineNo,
+    );
+
+  const header = [
+    "entry_date",
+    "ref_number",
+    "memo",
+    "project",
+    "account_code",
+    "account_name",
+    "debit",
+    "credit",
+  ];
+
+  return [
+    header.join(","),
+    ...rows.map((r) =>
+      [
+        r.entryDate,
+        escapeCsvValue(r.refNumber ?? ""),
+        escapeCsvValue(r.memo ?? ""),
+        escapeCsvValue(r.projectLabel ?? ""),
+        escapeCsvValue(r.accountCode),
+        escapeCsvValue(r.accountName),
+        r.debit,
+        r.credit,
+      ].join(","),
+    ),
+  ].join("\n");
+}
+
+export async function exportTrialBalanceCsv(year: number, month?: number) {
+  const rows = await getTrialBalance(year, month);
+  const header = ["code", "name", "statement_type", "debit", "credit", "balance"];
+
+  return [
+    header.join(","),
+    ...rows.map((r) =>
+      [
+        escapeCsvValue(r.code),
+        escapeCsvValue(r.name),
+        r.statementType,
+        r.debit,
+        r.credit,
+        r.balance,
+      ].join(","),
+    ),
+  ].join("\n");
+}
+
+export async function exportProfitAndLossCsv(year: number, month?: number) {
+  const pnl = await getProfitAndLoss(year, month);
+  const rows: Array<[string, number]> = [
+    ["revenue", pnl.revenue],
+    ["cogs", pnl.cogs],
+    ["gross_profit", pnl.grossProfit],
+    ["expenses", pnl.expenses],
+    ["operating_profit", pnl.operatingProfit],
+    ["pph_final", pnl.pphFinal],
+    ["earning_after_tax", pnl.earningAfterTax],
+  ];
+
+  return [
+    "line,amount",
+    ...rows.map(([line, amount]) => `${line},${amount}`),
+  ].join("\n");
 }
 
 export async function listRecentJournals(limit = 50) {

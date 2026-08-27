@@ -30,6 +30,7 @@ export function InvoicesFilters({
     yearFromUrl === "all" ? "all" : (yearFromUrl ?? String(defaultYear));
   const currentStatus = searchParams.get("status") ?? "all";
   const currentVoided = searchParams.get("voided") ?? "exclude";
+  const currentAging = searchParams.get("aging") ?? "all";
 
   const [q, setQ] = useState(currentQ);
 
@@ -71,7 +72,7 @@ export function InvoicesFilters({
 
   return (
     <div
-      className={`grid gap-3 md:grid-cols-4 ${isPending ? "opacity-70" : ""}`}
+      className={`grid gap-3 md:grid-cols-5 ${isPending ? "opacity-70" : ""}`}
     >
       <div className="space-y-2 md:col-span-1">
         <Label htmlFor="invoice-search">Search</Label>
@@ -97,6 +98,26 @@ export function InvoicesFilters({
             <SelectItem value="all">All</SelectItem>
             <SelectItem value="BL">BL (unpaid)</SelectItem>
             <SelectItem value="L">L (paid)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="invoice-aging">Aging</Label>
+        <Select
+          value={currentAging}
+          onValueChange={(value) =>
+            pushParams({ aging: value === "all" ? null : value })
+          }
+        >
+          <SelectTrigger id="invoice-aging">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All ages</SelectItem>
+            <SelectItem value="0-30">0–30 days</SelectItem>
+            <SelectItem value="31-60">31–60 days</SelectItem>
+            <SelectItem value="61-90">61–90 days</SelectItem>
+            <SelectItem value="90+">90+ days</SelectItem>
           </SelectContent>
         </Select>
       </div>

@@ -9,8 +9,11 @@ const nav = [
   { href: "/dashboard/invoices", label: "Invoices" },
   { href: "/dashboard/bank", label: "Bank" },
   { href: "/dashboard/journals", label: "Journals" },
+  { href: "/dashboard/projects", label: "Projects" },
   { href: "/dashboard/reports", label: "Reports" },
   { href: "/dashboard/export", label: "Export" },
+  { href: "/dashboard/settings", label: "Settings" },
+  { href: "/dashboard/help", label: "Panduan" },
 ];
 
 function isActive(pathname: string, href: string) {

@@ -25,14 +25,52 @@ import {
 } from "@/lib/services/journals";
 import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
 
+export type ArAgingBucket = "0-30" | "31-60" | "61-90" | "90+";
+
 export type ListInvoicesInput = {
   q?: string;
   paymentStatus?: "L" | "BL";
   includeVoided?: boolean;
   year?: number;
+  aging?: ArAgingBucket;
   page?: number;
   pageSize?: number;
 };
+
+const AR_AGING_BUCKETS: ArAgingBucket[] = ["0-30", "31-60", "61-90", "90+"];
+
+function invoiceAgeDaysSql() {
+  return sql`greatest(
+    0,
+    current_date - coalesce(
+      ${invoices.completedAt},
+      (make_date(${invoices.year}, ${invoices.month}, 1) + interval '1 month' - interval '1 day')::date
+    )
+  )`;
+}
+
+function agingBucketCondition(aging: ArAgingBucket): SQL {
+  const age = invoiceAgeDaysSql();
+  switch (aging) {
+    case "0-30":
+      return sql`${age} between 0 and 30`;
+    case "31-60":
+      return sql`${age} between 31 and 60`;
+    case "61-90":
+      return sql`${age} between 61 and 90`;
+    case "90+":
+      return sql`${age} > 90`;
+  }
+}
+
+export function parseArAgingBucket(
+  value: string | undefined | null,
+): ArAgingBucket | undefined {
+  if (!value) return undefined;
+  return AR_AGING_BUCKETS.includes(value as ArAgingBucket)
+    ? (value as ArAgingBucket)
+    : undefined;
+}
 
 export async function listInvoices(input: ListInvoicesInput = {}) {
   const pageSize = input.pageSize && input.pageSize > 0 ? input.pageSize : 25;
@@ -74,7 +112,7 @@ export async function listInvoiceYears() {
 function buildInvoiceFilters(input: ListInvoicesInput): SQL | undefined {
   const conditions: SQL[] = [];
 
-  if (!input.includeVoided) {
+  if (!input.includeVoided || input.aging) {
     conditions.push(eq(invoices.isVoided, false));
   }
   if (input.paymentStatus) {
@@ -82,6 +120,10 @@ function buildInvoiceFilters(input: ListInvoicesInput): SQL | undefined {
   }
   if (input.year != null) {
     conditions.push(eq(invoices.year, input.year));
+  }
+  if (input.aging) {
+    conditions.push(sql`${invoices.amount} > ${invoices.amountPaid}`);
+    conditions.push(agingBucketCondition(input.aging));
   }
   if (input.q?.trim()) {
     const pattern = `%${input.q.trim()}%`;
@@ -468,6 +510,44 @@ export async function getDashboardStats() {
       amount: Number(m.amount),
     })),
   };
+}
+
+export async function getArAging() {
+  const age = invoiceAgeDaysSql();
+  const bucket = sql<string>`case
+    when ${age} <= 30 then '0-30'
+    when ${age} <= 60 then '31-60'
+    when ${age} <= 90 then '61-90'
+    else '90+'
+  end`;
+
+  const rows = await db
+    .select({
+      bucket,
+      count: sql<number>`count(*)::int`,
+      amount: sql<number>`coalesce(sum(${invoices.amount} - ${invoices.amountPaid}), 0)`,
+    })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.isVoided, false),
+        sql`${invoices.amount} > ${invoices.amountPaid}`,
+      ),
+    )
+    .groupBy(bucket);
+
+  const byBucket = new Map(
+    rows.map((r) => [
+      r.bucket as ArAgingBucket,
+      { count: Number(r.count), amount: Number(r.amount) },
+    ]),
+  );
+
+  return AR_AGING_BUCKETS.map((key) => ({
+    bucket: key,
+    count: byBucket.get(key)?.count ?? 0,
+    amount: byBucket.get(key)?.amount ?? 0,
+  }));
 }
 
 export async function exportInvoicesCsv() {

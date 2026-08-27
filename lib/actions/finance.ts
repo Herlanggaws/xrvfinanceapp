@@ -9,11 +9,13 @@ import {
 } from "@/lib/actions/result";
 import {
   createCustomer,
+  softDeleteCustomer,
   updateCustomer,
 } from "@/lib/services/customers";
 import {
   createInvoice,
   deletePayment,
+  getArAging as getArAgingService,
   getDashboardStats as getDashboardStatsService,
   listInvoiceYears as listInvoiceYearsService,
   listInvoices as listInvoicesService,
@@ -57,6 +59,21 @@ export async function updateCustomerAction(
     return actionOk();
   } catch (error) {
     return actionError(error, "Failed to update customer");
+  }
+}
+
+export async function softDeleteCustomerAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    await requireUser();
+    await softDeleteCustomer(String(formData.get("id") ?? ""));
+    revalidatePath("/dashboard/customers");
+    revalidatePath("/dashboard/invoices");
+    revalidatePath("/dashboard/projects");
+    return actionOk();
+  } catch (error) {
+    return actionError(error, "Failed to delete customer");
   }
 }
 
@@ -205,6 +222,11 @@ export async function updateInvoiceAction(
 export async function getDashboardStats() {
   await requireUser();
   return getDashboardStatsService();
+}
+
+export async function getArAging() {
+  await requireUser();
+  return getArAgingService();
 }
 
 export async function listBankAccounts() {

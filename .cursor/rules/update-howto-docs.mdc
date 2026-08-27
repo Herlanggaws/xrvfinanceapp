@@ -1,0 +1,37 @@
+---
+description: Keep the in-app How to use (Panduan) guide in sync with UX and feature changes
+alwaysApply: true
+---
+
+# Update Panduan when UX or features change
+
+Canonical user guide: `app/dashboard/help/page.tsx` (nav label **Panduan** → `/dashboard/help`).
+
+## When you MUST update the guide
+
+In the **same change** as the feature/UX work, update the help page if you:
+
+- Add, remove, or rename a dashboard menu / route
+- Change how users **create, edit, void, delete, import, or reconcile** data
+- Change status labels, filters, or important empty/error states that affect the workflow
+- Add a new master-data or settings surface (accounts, bank accounts, projects, etc.)
+- Change report/export options or the recommended ops order
+
+## What to update
+
+- Correct steps, button/dialog names, and links (`GuideLink` hrefs)
+- Add a new section or bullet when a new primary workflow appears
+- Remove or rewrite steps that no longer match the UI
+- Keep copy in **Bahasa Indonesia**; keep product status codes (**L** / **BL**) as in the app
+- If nav items change, also update `components/dashboard-nav.tsx` and any help TOC/links
+
+## When you can skip
+
+- Pure refactors, typo fixes, styling-only changes with no behavior change
+- Internal/service-only changes with no user-visible flow change
+
+## Checklist before finishing
+
+1. Would a new ops user follow the old Panduan and get stuck? → update help.
+2. Do section anchors and nav still match real routes?
+3. Do not leave the guide describing deleted dialogs or obsolete steps.
