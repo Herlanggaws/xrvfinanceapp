@@ -240,7 +240,7 @@ const mcpHandler = createMcpHandler(
       {
         title: "Update invoice",
         description:
-          "Update an unpaid, non-voided invoice. Amount or period changes reverse and repost the issue journal.",
+          "Update a non-voided invoice. With payments, only cost and notes are allowed. Amount or period changes (unpaid only) reverse and repost the issue journal.",
         inputSchema: z.object({
           invoiceId: z.string().min(1),
           customerId: z.string().optional(),
@@ -291,10 +291,11 @@ const mcpHandler = createMcpHandler(
       {
         title: "Record payment",
         description:
-          "Record a payment against an invoice. Amounts are IDR integers.",
+          "Record a payment against an invoice. amount = uang masuk bank; taxWithheld = PPh dipotong customer (opsional). Settlement = amount + taxWithheld must not exceed remaining. Amounts are IDR integers.",
         inputSchema: z.object({
           invoiceId: z.string().min(1),
-          amount: z.number().int().positive(),
+          amount: z.number().int().nonnegative(),
+          taxWithheld: z.number().int().nonnegative().optional(),
           paidAt: z.string().min(1),
           bankAccountId: z.string().nullable().optional(),
           notes: z.string().nullable().optional(),

@@ -40,12 +40,14 @@ export async function POST(request: Request) {
       paymentId?: string;
       paidAt?: string;
       bankAccountId?: string | null;
+      taxWithheld?: number;
     };
 
     if (body.action === "record_payment") {
       const invoice = await recordPayment({
         invoiceId: body.invoiceId ?? "",
         amount: body.amount ?? 0,
+        taxWithheld: body.taxWithheld ?? 0,
         paidAt: body.paidAt ?? "",
         bankAccountId: body.bankAccountId,
         notes: body.notes,

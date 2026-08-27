@@ -11,15 +11,22 @@ export function DeletePaymentButton({
   paymentId,
   invoiceId,
   amount,
+  taxWithheld = 0,
   paidAt,
 }: {
   paymentId: string;
   invoiceId: string;
   amount: number;
+  taxWithheld?: number;
   paidAt: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const settlement = amount + taxWithheld;
+  const settlementLabel =
+    taxWithheld > 0
+      ? `${formatIdr(settlement)} (bank ${formatIdr(amount)} + PPh ${formatIdr(taxWithheld)})`
+      : formatIdr(amount);
 
   function confirmDelete() {
     startTransition(async () => {
@@ -51,7 +58,7 @@ export function DeletePaymentButton({
         open={open}
         onOpenChange={setOpen}
         title="Remove payment?"
-        description={`Remove payment of ${formatIdr(amount)} on ${paidAt}? The payment journal will be reversed and outstanding AR will be restored.`}
+        description={`Remove payment of ${settlementLabel} on ${paidAt}? The payment journal will be reversed and outstanding AR will be restored.`}
         confirmLabel="Remove payment"
         pending={pending}
         onConfirm={confirmDelete}

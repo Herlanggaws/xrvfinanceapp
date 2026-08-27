@@ -168,6 +168,9 @@ export async function postInvoiceIssueJournal(
   );
 }
 
+/** Prepaid withholding tax (PPh 23) when customer remits net of tax. */
+export const PPH_PREPAID_ACCOUNT_CODE = "1100-99-0153";
+
 export async function postPaymentJournal(
   invoice: Invoice,
   paymentId: string,
@@ -176,23 +179,45 @@ export async function postPaymentJournal(
   bankAccountId: string | null,
   userId: string,
   tx?: DbTransaction,
+  taxWithheld = 0,
 ) {
+  const bank = toNonNegInt(amount);
+  const tax = toNonNegInt(taxWithheld);
+  const settlement = bank + tax;
+  if (settlement <= 0) {
+    throw new Error("Payment amount or tax withheld required");
+  }
+
   const executor = tx ?? db;
   const bankCode = await bankCoaCode(executor, bankAccountId);
+  const memo =
+    tax > 0
+      ? `Payment ${invoice.invoiceNumber} (bank ${bank} + PPh ${tax})`
+      : `Payment ${invoice.invoiceNumber}`;
+
   return createBalancedJournal(
     {
       entryDate: paidAt,
       refNumber: invoice.invoiceNumber,
       projectId: invoice.projectId,
-      memo: `Payment ${invoice.invoiceNumber}`,
+      memo,
       sourceType: "invoice_payment",
       sourceId: paymentId,
       createdBy: userId,
       lines: [
-        { accountCode: bankCode, debit: amount, credit: 0 },
-        { accountCode: "1100-99-0121", debit: 0, credit: amount },
+        { accountCode: bankCode, debit: bank, credit: 0 },
+        { accountCode: PPH_PREPAID_ACCOUNT_CODE, debit: tax, credit: 0 },
+        { accountCode: "1100-99-0121", debit: 0, credit: settlement },
       ],
     },
     tx,
   );
+}
+
+function toNonNegInt(value: number) {
+  const n = Math.trunc(Number(value) || 0);
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error("Amount must be a non-negative integer");
+  }
+  return n;
 }

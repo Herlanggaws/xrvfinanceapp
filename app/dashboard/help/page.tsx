@@ -88,15 +88,19 @@ export default function HelpPage() {
           </li>
           <li>
             Isi nomor, tanggal, customer, amount, periode, dan project
-            (opsional).
+            (opsional). Field <strong className="font-medium text-stone-900">Cost</strong>{" "}
+            = biaya pengerjaan invoice/project (HPP) untuk estimasi margin — tidak
+            otomatis jadi jurnal COGS.
           </li>
           <li>
             Setelah tersimpan, status <BadgeInline>BL</BadgeInline>. Jurnal AR
             otomatis muncul di Journals.
           </li>
           <li>
-            Edit invoice hanya jika belum ada pembayaran. Void memakai tombol
-            Void di detail invoice (membatalkan + reverse jurnal terkait).
+            Edit invoice (amount, customer, periode, project) hanya jika belum
+            ada pembayaran. Setelah ada payment, cost dan notes tetap bisa
+            diubah. Void memakai tombol Void di detail invoice (membatalkan +
+            reverse jurnal terkait).
           </li>
         </ol>
         <p className="mt-3 text-sm text-stone-500">
@@ -115,15 +119,24 @@ export default function HelpPage() {
             <GuideLink href="/dashboard/invoices">Invoices</GuideLink>.
           </li>
           <li>
-            Di form pembayaran: isi tanggal, amount, dan rekening bank tujuan.
+            Di form pembayaran: isi tanggal,{" "}
+            <strong className="font-medium text-stone-900">Bank amount</strong>{" "}
+            (uang masuk rekening), bank tujuan, dan opsional{" "}
+            <strong className="font-medium text-stone-900">PPh withheld</strong>{" "}
+            jika customer memotong pajak (mis. PPh 23 2%).
           </li>
           <li>
-            Submit — amount paid bertambah; jika lunas, status jadi{" "}
-            <BadgeInline>L</BadgeInline>. Jurnal kas/bank otomatis tercatat.
+            Settlement = bank + PPh. Submit — amount paid bertambah; jika lunas,
+            status jadi <BadgeInline>L</BadgeInline>. Jurnal: debit bank (+
+            debit PPh Dibayar di Muka bila ada potongan), kredit piutang.
           </li>
           <li>
-            Salah input? Hapus payment dari detail invoice (jurnal terkait ikut
-            di-reverse).
+            Contoh: invoice 21.500.000, transfer 21.070.000, PPh 430.000 → isi bank
+            21.070.000 dan PPh withheld 430.000.
+          </li>
+          <li>
+            Setelah ada payment, cost/notes masih bisa diedit di detail invoice.
+            Salah input? Hapus payment (jurnal terkait ikut di-reverse).
           </li>
         </ol>
       </GuideSection>

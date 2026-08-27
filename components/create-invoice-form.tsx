@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createInvoiceAction } from "@/lib/actions/finance";
+import { InfoTooltip } from "@/components/info-tooltip";
 import { ToastActionForm } from "@/components/toast-action-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,7 +96,13 @@ export function CreateInvoiceForm({
         <Input id="amount" name="amount" type="number" required />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="cost">Cost (IDR)</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="cost">Cost (IDR)</Label>
+          <InfoTooltip
+            label="About Cost"
+            content="Biaya yang dikeluarkan untuk mengerjakan invoice/project ini (HPP / cost of delivery). Dipakai untuk estimasi margin di level invoice dan export CSV. Tidak otomatis membuat jurnal COGS — P&L project tetap dari jurnal akun 51/61."
+          />
+        </div>
         <Input id="cost" name="cost" type="number" defaultValue={0} />
       </div>
       <div className="space-y-2">

@@ -116,6 +116,9 @@ export async function recordPaymentAction(
     await recordPayment({
       invoiceId,
       amount: toRupiah(formData.get("amount") as string),
+      taxWithheld: formData.has("taxWithheld")
+        ? toRupiah(formData.get("taxWithheld") as string)
+        : 0,
       paidAt: String(formData.get("paidAt") ?? ""),
       bankAccountId: String(formData.get("bankAccountId") ?? "") || null,
       notes: String(formData.get("notes") ?? "").trim() || null,

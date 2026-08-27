@@ -177,6 +177,9 @@ export const invoicePayments = pgTable(
     bankAccountId: uuid("bank_account_id").references(() => bankAccounts.id),
     paidAt: date("paid_at").notNull(),
     amount: bigint("amount", { mode: "number" }).notNull(),
+    taxWithheld: bigint("tax_withheld", { mode: "number" })
+      .default(0)
+      .notNull(),
     notes: text("notes"),
     bankTransactionId: uuid("bank_transaction_id"),
     createdBy: uuid("created_by"),

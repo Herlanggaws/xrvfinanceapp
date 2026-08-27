@@ -20,6 +20,11 @@ const COA_SEED: Array<{
   { code: "1100-99-0113", name: "Bank BCA (Perantara)", statementType: "BS" },
   { code: "1100-99-0121", name: "Piutang Usaha", statementType: "BS" },
   { code: "1100-99-0131", name: "Piutang Karyawan", statementType: "BS" },
+  {
+    code: "1100-99-0153",
+    name: "Pajak Dibayar Dimuka - PPh Ps. 23",
+    statementType: "BS",
+  },
   { code: "2100-99-0210", name: "Hutang Usaha", statementType: "BS" },
   { code: "3100-99-0210", name: "Modal", statementType: "BS" },
   { code: "3100-99-0220", name: "Laba Ditahan", statementType: "BS" },

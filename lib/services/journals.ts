@@ -528,7 +528,8 @@ export async function findPaymentJournal(
     if (alreadyReversed) continue;
 
     const arLine = candidate.lines.find((l) => l.account.code === AR_ACCOUNT_CODE);
-    if (arLine?.credit === payment.amount) {
+    const settlement = payment.amount + (payment.taxWithheld ?? 0);
+    if (arLine?.credit === settlement) {
       return candidate;
     }
   }

@@ -5,7 +5,6 @@ import {
   ilike,
   or,
   sql,
-  sum,
   type SQL,
 } from "drizzle-orm";
 import { db } from "@/db";
@@ -17,7 +16,11 @@ import {
   projects,
 } from "@/db/schema";
 import { toRupiah } from "@/lib/money";
-import { postInvoiceIssueJournal, postPaymentJournal } from "@/lib/journals";
+import {
+  postInvoiceIssueJournal,
+  postPaymentJournal,
+  type DbTransaction,
+} from "@/lib/journals";
 import {
   findJournalBySource,
   findPaymentJournal,
@@ -233,17 +236,23 @@ export async function createInvoice(input: {
 export async function recordPayment(input: {
   invoiceId: string;
   amount: number;
+  taxWithheld?: number;
   paidAt: string;
   bankAccountId?: string | null;
   bankTransactionId?: string | null;
   notes?: string | null;
   createdBy?: string | null;
 }) {
-  const amount = toRupiah(input.amount);
+  const amount = toRupiah(input.amount ?? 0);
+  const taxWithheld = toRupiah(input.taxWithheld ?? 0);
   const createdBy = input.createdBy ?? HERMES_ACTOR_ID;
+  const settlement = amount + taxWithheld;
 
-  if (!input.invoiceId || amount <= 0 || !input.paidAt) {
+  if (!input.invoiceId || settlement <= 0 || !input.paidAt) {
     throw new Error("Invalid payment");
+  }
+  if (amount < 0 || taxWithheld < 0) {
+    throw new Error("Payment amounts cannot be negative");
   }
 
   return db.transaction(async (tx) => {
@@ -252,11 +261,19 @@ export async function recordPayment(input: {
     });
     if (!invoice || invoice.isVoided) throw new Error("Invoice not found");
 
+    const remaining = invoice.amount - invoice.amountPaid;
+    if (settlement > remaining) {
+      throw new Error(
+        `Payment exceeds remaining (${remaining}); bank + PPh = ${settlement}`,
+      );
+    }
+
     const [payment] = await tx
       .insert(invoicePayments)
       .values({
         invoiceId: input.invoiceId,
         amount,
+        taxWithheld,
         paidAt: input.paidAt,
         bankAccountId: input.bankAccountId || null,
         bankTransactionId: input.bankTransactionId || null,
@@ -265,12 +282,7 @@ export async function recordPayment(input: {
       })
       .returning();
 
-    const paidRows = await tx
-      .select({ total: sum(invoicePayments.amount) })
-      .from(invoicePayments)
-      .where(eq(invoicePayments.invoiceId, input.invoiceId));
-
-    const amountPaid = toRupiah(paidRows[0]?.total ?? 0);
+    const amountPaid = await sumInvoiceSettled(input.invoiceId, tx);
     const paymentStatus = amountPaid >= invoice.amount ? "L" : "BL";
 
     const [updated] = await tx
@@ -287,10 +299,21 @@ export async function recordPayment(input: {
       input.bankAccountId || null,
       createdBy,
       tx,
+      taxWithheld,
     );
 
     return updated;
   });
+}
+
+async function sumInvoiceSettled(invoiceId: string, tx: DbTransaction) {
+  const paidRows = await tx
+    .select({
+      total: sql<number>`coalesce(sum(${invoicePayments.amount} + ${invoicePayments.taxWithheld}), 0)`,
+    })
+    .from(invoicePayments)
+    .where(eq(invoicePayments.invoiceId, invoiceId));
+  return toRupiah(paidRows[0]?.total ?? 0);
 }
 
 export async function deletePayment(paymentId: string, userId: string) {
@@ -315,12 +338,7 @@ export async function deletePayment(paymentId: string, userId: string) {
 
     await tx.delete(invoicePayments).where(eq(invoicePayments.id, paymentId));
 
-    const paidRows = await tx
-      .select({ total: sum(invoicePayments.amount) })
-      .from(invoicePayments)
-      .where(eq(invoicePayments.invoiceId, payment.invoiceId));
-
-    const amountPaid = toRupiah(paidRows[0]?.total ?? 0);
+    const amountPaid = await sumInvoiceSettled(payment.invoiceId, tx);
     const paymentStatus = amountPaid >= invoice.amount ? "L" : "BL";
 
     const [updated] = await tx
@@ -365,8 +383,36 @@ export async function updateInvoice(
     });
     if (!invoice) throw new Error("Invoice not found");
     if (invoice.isVoided) throw new Error("Cannot edit voided invoice");
-    if (invoice.amountPaid > 0) {
-      throw new Error("Cannot edit invoice with payments");
+
+    const hasPayments = invoice.amountPaid > 0;
+    if (hasPayments) {
+      const lockedChange =
+        input.customerId !== undefined ||
+        input.year !== undefined ||
+        input.month !== undefined ||
+        input.amount !== undefined ||
+        input.completedAt !== undefined ||
+        input.orderStatus !== undefined ||
+        input.projectCode !== undefined;
+      if (lockedChange) {
+        throw new Error(
+          "Invoice with payments: only cost and notes can be edited",
+        );
+      }
+
+      const [updated] = await tx
+        .update(invoices)
+        .set({
+          cost: input.cost != null ? toRupiah(input.cost) : invoice.cost,
+          notes:
+            input.notes !== undefined
+              ? input.notes?.trim() || null
+              : invoice.notes,
+          updatedAt: new Date(),
+        })
+        .where(eq(invoices.id, id))
+        .returning();
+      return updated;
     }
 
     let projectId = invoice.projectId;

@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { DeletePaymentButton } from "@/components/delete-payment-button";
+import { InfoTooltip } from "@/components/info-tooltip";
 import { ToastActionForm } from "@/components/toast-action-form";
 import { VoidInvoiceButton } from "@/components/void-invoice-button";
 
@@ -50,7 +51,8 @@ export default async function InvoiceDetailPage({
   if (!invoice) notFound();
 
   const remaining = invoice.amount - invoice.amountPaid;
-  const canEdit = !invoice.isVoided && invoice.amountPaid === 0;
+  const canEditCore = !invoice.isVoided && invoice.amountPaid === 0;
+  const canEditCostNotes = !invoice.isVoided && invoice.amountPaid > 0;
 
   return (
     <div className="space-y-8">
@@ -96,7 +98,7 @@ export default async function InvoiceDetailPage({
         </Card>
       </div>
 
-      {canEdit ? (
+      {canEditCore ? (
         <Card>
           <CardHeader>
             <CardTitle>Edit invoice</CardTitle>
@@ -135,7 +137,13 @@ export default async function InvoiceDetailPage({
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="cost">Cost</Label>
+                <div className="flex items-center gap-1.5">
+                  <Label htmlFor="cost">Cost</Label>
+                  <InfoTooltip
+                    label="About Cost"
+                    content="Biaya yang dikeluarkan untuk mengerjakan invoice/project ini (HPP / cost of delivery). Dipakai untuk estimasi margin di level invoice dan export CSV. Tidak otomatis membuat jurnal COGS — P&L project tetap dari jurnal akun 51/61."
+                  />
+                </div>
                 <Input
                   id="cost"
                   name="cost"
@@ -210,7 +218,54 @@ export default async function InvoiceDetailPage({
         </Card>
       ) : null}
 
-      {invoice.notes && !canEdit ? (
+      {canEditCostNotes ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Cost & notes</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="mb-4 text-sm text-stone-500">
+              Invoice sudah ada pembayaran — hanya cost dan notes yang bisa
+              diubah.
+            </p>
+            <ToastActionForm
+              action={updateInvoiceAction}
+              successMessage="Invoice updated"
+              className="grid gap-4 md:grid-cols-2"
+            >
+              <input type="hidden" name="id" value={invoice.id} />
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <Label htmlFor="cost">Cost</Label>
+                  <InfoTooltip
+                    label="About Cost"
+                    content="Biaya pengerjaan (HPP) untuk estimasi margin / CSV. Tidak membuat jurnal COGS."
+                  />
+                </div>
+                <Input
+                  id="cost"
+                  name="cost"
+                  type="number"
+                  defaultValue={invoice.cost}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="notes">Notes</Label>
+                <Input
+                  id="notes"
+                  name="notes"
+                  defaultValue={invoice.notes ?? ""}
+                />
+              </div>
+              <div className="md:col-span-2">
+                <Button type="submit">Save</Button>
+              </div>
+            </ToastActionForm>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {invoice.notes && invoice.isVoided ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Notes</CardTitle>
@@ -230,17 +285,40 @@ export default async function InvoiceDetailPage({
             <ToastActionForm
               action={recordPaymentAction}
               successMessage="Payment recorded"
-              className="grid gap-4 md:grid-cols-4"
+              className="grid gap-4 md:grid-cols-2 lg:grid-cols-5"
             >
               <input type="hidden" name="invoiceId" value={invoice.id} />
               <div className="space-y-2">
-                <Label htmlFor="amount">Amount</Label>
+                <div className="flex items-center gap-1.5">
+                  <Label htmlFor="amount">Bank amount</Label>
+                  <InfoTooltip
+                    label="About bank amount"
+                    content="Nominal yang masuk ke rekening (setelah potongan pajak, jika ada)."
+                  />
+                </div>
                 <Input
                   id="amount"
                   name="amount"
                   type="number"
                   defaultValue={remaining}
+                  min={0}
                   required
+                />
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <Label htmlFor="taxWithheld">PPh withheld</Label>
+                  <InfoTooltip
+                    label="About PPh withheld"
+                    content="Pajak dipotong customer (mis. PPh 23 2%). Debit akun PPh Dibayar di Muka, kredit piutang. Bank + PPh = settlement menuju lunas (L)."
+                  />
+                </div>
+                <Input
+                  id="taxWithheld"
+                  name="taxWithheld"
+                  type="number"
+                  defaultValue={0}
+                  min={0}
                 />
               </div>
               <div className="space-y-2">
@@ -278,27 +356,38 @@ export default async function InvoiceDetailPage({
           {invoice.payments.length === 0 ? (
             <p className="text-sm text-stone-500">No payments yet.</p>
           ) : (
-            invoice.payments.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between gap-4 border-b border-stone-100 py-2 text-sm"
-              >
-                <span>
-                  {p.paidAt} · {p.bankAccount?.name ?? "—"}
-                </span>
-                <div className="flex items-center gap-3">
-                  <span className="font-medium">{formatIdr(p.amount)}</span>
-                  {!invoice.isVoided ? (
-                    <DeletePaymentButton
-                      paymentId={p.id}
-                      invoiceId={invoice.id}
-                      amount={p.amount}
-                      paidAt={p.paidAt}
-                    />
-                  ) : null}
+            invoice.payments.map((p) => {
+              const settlement = p.amount + (p.taxWithheld ?? 0);
+              return (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-4 border-b border-stone-100 py-2 text-sm"
+                >
+                  <span>
+                    {p.paidAt} · {p.bankAccount?.name ?? "—"}
+                    {p.taxWithheld > 0 ? (
+                      <span className="text-stone-500">
+                        {" "}
+                        · bank {formatIdr(p.amount)} + PPh{" "}
+                        {formatIdr(p.taxWithheld)}
+                      </span>
+                    ) : null}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-medium">{formatIdr(settlement)}</span>
+                    {!invoice.isVoided ? (
+                      <DeletePaymentButton
+                        paymentId={p.id}
+                        invoiceId={invoice.id}
+                        amount={p.amount}
+                        taxWithheld={p.taxWithheld ?? 0}
+                        paidAt={p.paidAt}
+                      />
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </CardContent>
       </Card>
