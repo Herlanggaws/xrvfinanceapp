@@ -10,6 +10,23 @@ import {
 
 type Invoice = typeof invoices.$inferSelect;
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function normalizeUuidOrNull(value: string | null | undefined): string | null {
+  if (value == null || value === "") return null;
+  if (!UUID_RE.test(value)) return null;
+  return value;
+}
+
+function formatDbError(error: unknown, fallback: string): string {
+  if (!(error instanceof Error)) return fallback;
+  const cause = (error as Error & { cause?: { message?: string; code?: string } })
+    .cause;
+  if (cause?.message) return `${fallback}: ${cause.message}`;
+  return error.message || fallback;
+}
+
 async function accountByCode(code: string) {
   const account = await db.query.accounts.findFirst({
     where: eq(accounts.code, code),
@@ -51,22 +68,35 @@ export async function createBalancedJournal(input: {
     );
   }
 
-  const d = new Date(input.entryDate);
-  const [entry] = await db
-    .insert(journalEntries)
-    .values({
-      entryDate: input.entryDate,
-      year: d.getUTCFullYear(),
-      month: d.getUTCMonth() + 1,
-      refNumber: input.refNumber ?? null,
-      projectLabel: input.projectLabel ?? null,
-      projectId: input.projectId ?? null,
-      memo: input.memo ?? null,
-      sourceType: input.sourceType ?? null,
-      sourceId: input.sourceId ?? null,
-      createdBy: input.createdBy ?? null,
-    })
-    .returning();
+  const d = new Date(`${input.entryDate}T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`Invalid entryDate: ${input.entryDate}`);
+  }
+
+  const createdBy = normalizeUuidOrNull(input.createdBy);
+  const sourceId = normalizeUuidOrNull(input.sourceId);
+  const projectId = normalizeUuidOrNull(input.projectId);
+
+  let entry;
+  try {
+    [entry] = await db
+      .insert(journalEntries)
+      .values({
+        entryDate: input.entryDate,
+        year: d.getUTCFullYear(),
+        month: d.getUTCMonth() + 1,
+        refNumber: input.refNumber ?? null,
+        projectLabel: input.projectLabel ?? null,
+        projectId,
+        memo: input.memo ?? null,
+        sourceType: input.sourceType ?? null,
+        sourceId,
+        createdBy,
+      })
+      .returning();
+  } catch (error) {
+    throw new Error(formatDbError(error, "Failed to create journal entry"));
+  }
 
   let lineNo = 1;
   for (const line of input.lines) {

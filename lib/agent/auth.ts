@@ -1,7 +1,9 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 
-export const HERMES_ACTOR_ID = "hermes-agent";
+/** Fixed UUID for Hermes mutations (created_by columns are uuid, not text). */
+export const HERMES_ACTOR_ID = "00000000-0000-4000-8000-6865726d6573";
+export const HERMES_ACTOR_LABEL = "hermes-agent";
 
 function getExpectedKey() {
   return process.env.HERMES_API_KEY?.trim() ?? "";
