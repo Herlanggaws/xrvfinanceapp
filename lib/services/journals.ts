@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
@@ -52,6 +53,26 @@ function periodThroughFilter(year: number, month?: number) {
   return or(
     lt(journalEntries.year, year),
     and(eq(journalEntries.year, year), sql`${journalEntries.month} <= ${month}`),
+  )!;
+}
+
+function periodActivityFilter(year: number, month?: number) {
+  if (month == null) {
+    return eq(journalEntries.year, year);
+  }
+  return and(
+    eq(journalEntries.year, year),
+    sql`${journalEntries.month} <= ${month}`,
+  );
+}
+
+function beforePeriodFilter(year: number, month?: number) {
+  if (month == null) {
+    return lt(journalEntries.year, year);
+  }
+  return or(
+    lt(journalEntries.year, year),
+    and(eq(journalEntries.year, year), lt(journalEntries.month, month)),
   )!;
 }
 
@@ -605,6 +626,216 @@ export async function exportProfitAndLossCsv(year: number, month?: number) {
   return [
     "line,amount",
     ...rows.map(([line, amount]) => `${line},${amount}`),
+  ].join("\n");
+}
+
+export type GeneralLedgerInput = {
+  accountCode: string;
+  year: number;
+  month?: number;
+  mode: "cumulative" | "period";
+  page?: number;
+  pageSize?: number;
+};
+
+export type GeneralLedgerLine = {
+  lineId: string;
+  journalEntryId: string;
+  entryDate: string;
+  refNumber: string | null;
+  memo: string | null;
+  projectLabel: string | null;
+  sourceType: string | null;
+  debit: number;
+  credit: number;
+  runningBalance: number;
+};
+
+export type GeneralLedgerResult = {
+  account: { code: string; name: string; statementType: "BS" | "LR" };
+  mode: "cumulative" | "period";
+  openingBalance: number;
+  periodDebit: number;
+  periodCredit: number;
+  closingBalance: number;
+  lines: GeneralLedgerLine[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+async function resolveLedgerAccount(accountCode: string) {
+  const code = accountCode.trim();
+  if (!code) throw new Error("Account code is required");
+
+  const [account] = await db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.code, code))
+    .limit(1);
+
+  if (!account) throw new Error(`Account not found: ${code}`);
+  if (account.isHeader) {
+    throw new Error(
+      `Account ${code} is a header account — pick a leaf account`,
+    );
+  }
+  return account;
+}
+
+export async function getGeneralLedger(
+  input: GeneralLedgerInput,
+): Promise<GeneralLedgerResult> {
+  const account = await resolveLedgerAccount(input.accountCode);
+  const pageSize = input.pageSize && input.pageSize > 0 ? input.pageSize : 50;
+  const page = input.page && input.page > 0 ? input.page : 1;
+  const offset = (page - 1) * pageSize;
+  const mode = input.mode ?? "cumulative";
+
+  const periodFilter = periodActivityFilter(input.year, input.month);
+  const accountFilter = eq(journalLines.accountId, account.id);
+  const periodWhere = and(accountFilter, periodFilter);
+
+  let openingBalance = 0;
+  if (mode === "cumulative") {
+    const [row] = await db
+      .select({
+        debit: sql<number>`coalesce(sum(${journalLines.debit}), 0)`,
+        credit: sql<number>`coalesce(sum(${journalLines.credit}), 0)`,
+      })
+      .from(journalLines)
+      .innerJoin(
+        journalEntries,
+        eq(journalLines.journalEntryId, journalEntries.id),
+      )
+      .where(and(accountFilter, beforePeriodFilter(input.year, input.month)));
+
+    openingBalance = Number(row?.debit ?? 0) - Number(row?.credit ?? 0);
+  }
+
+  const [countRow] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(journalLines)
+    .innerJoin(
+      journalEntries,
+      eq(journalLines.journalEntryId, journalEntries.id),
+    )
+    .where(periodWhere);
+
+  const total = Number(countRow?.total ?? 0);
+
+  const [totalsRow] = await db
+    .select({
+      debit: sql<number>`coalesce(sum(${journalLines.debit}), 0)`,
+      credit: sql<number>`coalesce(sum(${journalLines.credit}), 0)`,
+    })
+    .from(journalLines)
+    .innerJoin(
+      journalEntries,
+      eq(journalLines.journalEntryId, journalEntries.id),
+    )
+    .where(periodWhere);
+
+  const periodDebit = Number(totalsRow?.debit ?? 0);
+  const periodCredit = Number(totalsRow?.credit ?? 0);
+  const periodNet = periodDebit - periodCredit;
+  const closingBalance =
+    mode === "cumulative" ? openingBalance + periodNet : periodNet;
+
+  const rows = await db
+    .select({
+      lineId: journalLines.id,
+      journalEntryId: journalEntries.id,
+      entryDate: journalEntries.entryDate,
+      refNumber: journalEntries.refNumber,
+      memo: journalEntries.memo,
+      projectLabel: journalEntries.projectLabel,
+      sourceType: journalEntries.sourceType,
+      debit: journalLines.debit,
+      credit: journalLines.credit,
+      runningBalance: sql<number>`${openingBalance} + sum(${journalLines.debit} - ${journalLines.credit}) over (
+        order by ${journalEntries.entryDate}, ${journalEntries.createdAt}, ${journalLines.lineNo}
+        rows unbounded preceding
+      )`,
+    })
+    .from(journalLines)
+    .innerJoin(
+      journalEntries,
+      eq(journalLines.journalEntryId, journalEntries.id),
+    )
+    .where(periodWhere)
+    .orderBy(
+      asc(journalEntries.entryDate),
+      asc(journalEntries.createdAt),
+      asc(journalLines.lineNo),
+    )
+    .limit(pageSize)
+    .offset(offset);
+
+  const lines: GeneralLedgerLine[] = rows.map((r) => ({
+    lineId: r.lineId,
+    journalEntryId: r.journalEntryId,
+    entryDate: r.entryDate,
+    refNumber: r.refNumber,
+    memo: r.memo,
+    projectLabel: r.projectLabel,
+    sourceType: r.sourceType,
+    debit: Number(r.debit),
+    credit: Number(r.credit),
+    runningBalance: Number(r.runningBalance),
+  }));
+
+  return {
+    account: {
+      code: account.code,
+      name: account.name,
+      statementType: account.statementType as "BS" | "LR",
+    },
+    mode,
+    openingBalance,
+    periodDebit,
+    periodCredit,
+    closingBalance,
+    lines,
+    total,
+    page,
+    pageSize,
+  };
+}
+
+export async function exportGeneralLedgerCsv(input: GeneralLedgerInput) {
+  const ledger = await getGeneralLedger({ ...input, page: 1, pageSize: 500_000 });
+  const header = [
+    "account_code",
+    "account_name",
+    "mode",
+    "entry_date",
+    "ref_number",
+    "memo",
+    "project",
+    "source",
+    "debit",
+    "credit",
+    "running_balance",
+  ];
+
+  return [
+    header.join(","),
+    ...ledger.lines.map((r) =>
+      [
+        escapeCsvValue(ledger.account.code),
+        escapeCsvValue(ledger.account.name),
+        ledger.mode,
+        r.entryDate,
+        escapeCsvValue(r.refNumber ?? ""),
+        escapeCsvValue(r.memo ?? ""),
+        escapeCsvValue(r.projectLabel ?? ""),
+        escapeCsvValue(r.sourceType ?? ""),
+        r.debit,
+        r.credit,
+        r.runningBalance,
+      ].join(","),
+    ),
   ].join("\n");
 }
 

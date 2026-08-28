@@ -69,6 +69,15 @@ function exportHref(
   return `/api/export/${kind}?${params.toString()}`;
 }
 
+function ledgerHref(accountCode: string, year: number, month?: number) {
+  const params = new URLSearchParams({
+    account: accountCode,
+    year: String(year),
+  });
+  if (month != null) params.set("month", String(month));
+  return `/dashboard/ledger?${params.toString()}`;
+}
+
 export default async function ReportsPage({
   searchParams,
 }: {
@@ -229,6 +238,13 @@ export default async function ReportsPage({
               </div>
               <CardDescription>
                 Debit {formatIdr(debitTotal)} · Credit {formatIdr(creditTotal)}
+                {" · "}
+                <Link
+                  href="/dashboard/ledger"
+                  className="underline underline-offset-2"
+                >
+                  Buku Besar per akun
+                </Link>
               </CardDescription>
             </div>
             <Button asChild variant="outline" size="sm">
@@ -250,8 +266,22 @@ export default async function ReportsPage({
                 <TableBody>
                   {tb.map((r) => (
                     <TableRow key={r.code}>
-                      <TableCell>{r.code}</TableCell>
-                      <TableCell>{r.name}</TableCell>
+                      <TableCell>
+                        <Link
+                          href={ledgerHref(r.code, year, month)}
+                          className="tabular-nums underline-offset-2 hover:underline"
+                        >
+                          {r.code}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        <Link
+                          href={ledgerHref(r.code, year, month)}
+                          className="underline-offset-2 hover:underline"
+                        >
+                          {r.name}
+                        </Link>
+                      </TableCell>
                       <TableCell className="tabular-nums">
                         {r.debit ? formatIdr(r.debit) : ""}
                       </TableCell>

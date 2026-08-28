@@ -5,7 +5,9 @@ import { requireUser } from "@/lib/actions/auth";
 import {
   createJournal,
   deleteJournal,
+  exportGeneralLedgerCsv,
   getBalanceSheet as getBalanceSheetService,
+  getGeneralLedger as getGeneralLedgerService,
   getProfitAndLoss as getProfitAndLossService,
   getProjectPnl as getProjectPnlService,
   getTrialBalance as getTrialBalanceService,
@@ -13,6 +15,7 @@ import {
   listJournals as listJournalsService,
   listRecentJournals as listRecentJournalsService,
   reverseJournalEntry,
+  type GeneralLedgerInput,
   type ListJournalsInput,
 } from "@/lib/services/journals";
 import { toRupiah } from "@/lib/money";
@@ -61,6 +64,11 @@ export async function getBalanceSheet(year: number, month?: number) {
 export async function getProjectPnl(year: number, month?: number) {
   await requireUser();
   return getProjectPnlService(year, month);
+}
+
+export async function getGeneralLedger(input: GeneralLedgerInput) {
+  await requireUser();
+  return getGeneralLedgerService(input);
 }
 
 export async function listRecentJournals(limit = 50) {

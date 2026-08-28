@@ -90,6 +90,27 @@ export default async function ExportPage() {
             </Button>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-1.5">
+              <CardTitle>Buku Besar CSV</CardTitle>
+              <InfoTooltip content="Mutasi per akun COA: tanggal, ref, memo, debit, credit, saldo berjalan. Pilih akun di halaman Buku Besar lalu export, atau tambahkan ?account=KODE di URL." />
+            </div>
+            <CardDescription>
+              General ledger per account — open{" "}
+              <a href="/dashboard/ledger" className="underline underline-offset-2">
+                Buku Besar
+              </a>{" "}
+              to pick COA and export
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline">
+              <a href="/dashboard/ledger">Open Buku Besar</a>
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

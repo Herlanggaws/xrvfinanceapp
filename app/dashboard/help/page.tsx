@@ -302,6 +302,12 @@ export default function HelpPage() {
                 depreciated, dll.).
               </li>
               <li>
+                <span className="font-medium text-stone-800">Trial Balance</span>{" "}
+                — klik baris COA untuk buka{" "}
+                <GuideLink href="/dashboard/ledger">Buku Besar</GuideLink>{" "}
+                (mutasi per akun dari jurnal).
+              </li>
+              <li>
                 <span className="font-medium text-stone-800">Depresiasi aset</span>{" "}
                 — posting manual bulanan (Dr beban dep / Cr akumulasi dep). Bila
                 net book aset sudah Rp&nbsp;0, hentikan depresiasi; tambah cost
@@ -310,9 +316,18 @@ export default function HelpPage() {
             </ul>
           </li>
           <li>
+            <GuideLink href="/dashboard/ledger">Buku Besar</GuideLink> — mutasi
+            per akun COA: pilih akun, tahun, dan bulan; toggle{" "}
+            <strong className="font-medium text-stone-900">Kumulatif</strong>{" "}
+            (saldo awal termasuk tahun sebelumnya, seperti Balance Sheet) atau{" "}
+            <strong className="font-medium text-stone-900">Periode saja</strong>{" "}
+            (hanya mutasi tahun/bulan filter, seperti Trial Balance). Klik ref/memo
+            untuk cari jurnal sumber. Export CSV dari halaman yang sama.
+          </li>
+          <li>
             <GuideLink href="/dashboard/export">Export</GuideLink> — unduh CSV
-            invoices, journals, trial balance, atau P&amp;L (tahun default dari
-            Settings).
+            invoices, journals, trial balance, P&amp;L, atau buku besar per akun
+            (tahun default dari Settings).
           </li>
           <li>
             <GuideLink href="/dashboard">Dashboard</GuideLink> — ringkasan

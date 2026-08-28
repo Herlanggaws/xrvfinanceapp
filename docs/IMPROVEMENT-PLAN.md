@@ -45,7 +45,7 @@ Dokumen ini merangkum **improvement fitur & UI** berdasarkan kondisi existing ap
 | F19 | Credit note / invoice adjustment | Lebih bersih daripada edit amount setelah terbit |
 | F20 | Period lock / soft close bulan | Cegah edit journal bulan yang sudah closed |
 | F21 | Cash flow statement | Setelah BS & bank categorization lebih matang |
-| F22 | GL inquiry (buku besar per akun) | Drill dari TB ke detail lines |
+| F22 | GL inquiry (buku besar per akun) | **Done** — `/dashboard/ledger`, drill dari TB & Accounts, export CSV |
 | F23 | Comparative reports (YoY / MoM) | Nice-to-have setelah filter period solid |
 | F24 | Attachments (bukti transfer, invoice scan) | Storage Supabase |
 | F25 | Roles / multi-user (viewer vs ops) | Sekarang login saja, tanpa RBAC |

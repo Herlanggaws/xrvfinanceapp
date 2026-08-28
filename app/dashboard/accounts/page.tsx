@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { listAccounts } from "@/lib/services/accounts";
 import { AccountsFilters } from "@/components/accounts-filters";
@@ -6,6 +7,7 @@ import { EditAccountDialog } from "@/components/edit-account-dialog";
 import { ToggleAccountActiveButton } from "@/components/toggle-account-active-button";
 import { ListPagination } from "@/components/list-pagination";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterSkeleton } from "@/components/ui/skeleton";
 import {
@@ -116,6 +118,15 @@ export default async function AccountsPage({
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
+                        {!account.isHeader ? (
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/dashboard/ledger?account=${encodeURIComponent(account.code)}`}
+                            >
+                              Buku besar
+                            </Link>
+                          </Button>
+                        ) : null}
                         <EditAccountDialog account={account} />
                         <ToggleAccountActiveButton
                           accountId={account.id}

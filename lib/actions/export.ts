@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/actions/auth";
 import { exportInvoicesCsv } from "@/lib/services/invoices";
 import {
   exportJournalsCsv,
+  exportGeneralLedgerCsv,
   exportProfitAndLossCsv,
   exportTrialBalanceCsv,
 } from "@/lib/services/journals";
@@ -35,4 +36,19 @@ export async function exportProfitAndLossCsvAction(
 ): Promise<string> {
   await requireUser();
   return exportProfitAndLossCsv(year, month);
+}
+
+export async function exportGeneralLedgerCsvAction(input: {
+  accountCode: string;
+  year: number;
+  month?: number;
+  mode?: "cumulative" | "period";
+}): Promise<string> {
+  await requireUser();
+  return exportGeneralLedgerCsv({
+    accountCode: input.accountCode,
+    year: input.year,
+    month: input.month,
+    mode: input.mode ?? "cumulative",
+  });
 }
