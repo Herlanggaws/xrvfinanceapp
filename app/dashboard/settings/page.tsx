@@ -72,7 +72,7 @@ export default async function SettingsPage() {
           <CardHeader>
             <CardTitle>User management</CardTitle>
             <CardDescription>
-              Create login accounts for team members (admin only)
+              Tambah akun login untuk tim finance (email + password)
             </CardDescription>
           </CardHeader>
           <CardContent>

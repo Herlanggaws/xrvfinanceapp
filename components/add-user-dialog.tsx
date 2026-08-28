@@ -21,19 +21,19 @@ export function AddUserDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>Add user</Button>
+        <Button>Tambah user</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add user</DialogTitle>
+          <DialogTitle>Tambah user</DialogTitle>
           <DialogDescription>
-            Create a login account with email and password. The user can sign in
-            immediately.
+            Buat akun login baru dengan email dan password. User langsung bisa
+            masuk tanpa konfirmasi email.
           </DialogDescription>
         </DialogHeader>
         <ToastActionForm
           action={createUserAction}
-          successMessage="User created"
+          successMessage="User berhasil ditambahkan"
           resetOnSuccess
           className="grid gap-4"
           onSuccess={() => setOpen(false)}
@@ -59,11 +59,7 @@ export function AddUserDialog() {
               required
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="add-user-full-name">Full name (optional)</Label>
-            <Input id="add-user-full-name" name="fullName" autoComplete="off" />
-          </div>
-          <Button type="submit">Save</Button>
+          <Button type="submit">Simpan</Button>
         </ToastActionForm>
       </DialogContent>
     </Dialog>

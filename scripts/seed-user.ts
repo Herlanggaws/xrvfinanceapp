@@ -1,24 +1,20 @@
-import { findUserByEmail, createUser } from "@/lib/services/users";
+import { createUser } from "../lib/services/users";
 
 async function main() {
-  const email = process.env.USER_EMAIL?.trim();
-  const password = process.env.USER_PASSWORD;
+  const email = process.argv[2] ?? process.env.SEED_USER_EMAIL;
+  const password = process.argv[3] ?? process.env.SEED_USER_PASSWORD;
 
   if (!email || !password) {
     console.error(
-      "Usage: USER_EMAIL=user@example.com USER_PASSWORD='secret' npm run db:seed-user",
+      "Usage: npm run db:seed-user -- <email> <password>\n" +
+        "   or set SEED_USER_EMAIL and SEED_USER_PASSWORD in env",
     );
     process.exit(1);
   }
 
-  const existing = await findUserByEmail(email);
-  if (existing) {
-    console.log(`User already exists: ${existing.email} (${existing.id})`);
-    return;
-  }
-
+  console.log(`Creating user ${email}…`);
   const user = await createUser({ email, password });
-  console.log(`Created user: ${user.email} (${user.id})`);
+  console.log(`Done: ${user.email} (${user.id})`);
 }
 
 main().catch((error) => {

@@ -28,7 +28,6 @@ Required variables:
 - `DATABASE_URL` (pooler)
 - `DIRECT_URL` (direct DB, for migrations)
 - `HERMES_API_KEY` (Bearer token for agent API + MCP; generate with `openssl rand -hex 32`)
-- `ADMIN_EMAILS` (comma-separated emails allowed to manage login users)
 
 2. Install and push schema:
 
@@ -39,11 +38,11 @@ npm run db:push
 npm run db:seed
 ```
 
-3. Create login users — either:
+3. Create login users — either in Supabase Dashboard → Authentication → Users, or from the app at **Settings → User management** (`/dashboard/settings/users`), or via CLI:
 
-- **In app:** set `ADMIN_EMAILS` to your email, run the app, then **Settings → Manage users**
-- **CLI:** `USER_EMAIL=user@example.com USER_PASSWORD='secret' npm run db:seed-user`
-- **Supabase Dashboard:** Authentication → Users (email/password)
+```bash
+npm run db:seed-user -- email@example.com 'your-password'
+```
 
 4. Run the app:
 
@@ -70,7 +69,7 @@ Imports COA, Detail (customers/invoices/payments), and JURNAL vouchers. Prints v
 | `npm run dev` | Local development |
 | `npm run db:push` | Push Drizzle schema to Supabase |
 | `npm run db:seed` | Seed core COA + Kas/BCA/BTN |
-| `npm run db:seed-user` | Create a login user (requires `USER_EMAIL`, `USER_PASSWORD`) |
+| `npm run db:seed-user` | Create login user (email + password) |
 | `npm run db:import` | Migrate Excel workbook |
 | `npm run build` | Production build |
 

@@ -1,9 +1,7 @@
 import Link from "next/link";
 import { format } from "date-fns";
-import { requireAdmin } from "@/lib/actions/auth";
 import { listUsers } from "@/lib/services/users";
 import { AddUserDialog } from "@/components/add-user-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -21,8 +19,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-export default async function UsersPage() {
-  await requireAdmin();
+function formatDateTime(value: string | null) {
+  if (!value) return "—";
+  return format(new Date(value), "dd MMM yyyy HH:mm");
+}
+
+export default async function SettingsUsersPage() {
   const users = await listUsers();
 
   return (
@@ -31,7 +33,7 @@ export default async function UsersPage() {
         <div>
           <h1 className="text-2xl font-semibold">User management</h1>
           <p className="text-sm text-stone-500">
-            Create login accounts for team members
+            Kelola akun login yang bisa mengakses aplikasi finance
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -44,7 +46,7 @@ export default async function UsersPage() {
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-          <CardTitle>All users</CardTitle>
+          <CardTitle>Semua user</CardTitle>
           {users.length > 0 ? (
             <span className="text-sm font-normal text-stone-500">
               {users.length} total
@@ -57,9 +59,8 @@ export default async function UsersPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Email</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Dibuat</TableHead>
+                  <TableHead>Login terakhir</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -67,17 +68,10 @@ export default async function UsersPage() {
                   <TableRow key={user.id}>
                     <TableCell className="font-medium">{user.email}</TableCell>
                     <TableCell className="text-stone-600">
-                      {user.fullName || "—"}
+                      {formatDateTime(user.createdAt)}
                     </TableCell>
                     <TableCell className="text-stone-600">
-                      {format(new Date(user.createdAt), "dd MMM yyyy")}
-                    </TableCell>
-                    <TableCell>
-                      {user.emailConfirmed ? (
-                        <Badge variant="success">Confirmed</Badge>
-                      ) : (
-                        <Badge variant="warning">Pending</Badge>
-                      )}
+                      {formatDateTime(user.lastSignInAt)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -85,8 +79,8 @@ export default async function UsersPage() {
             </Table>
           ) : (
             <EmptyState
-              title="No users yet."
-              description="Add a login account so team members can access the dashboard."
+              title="Belum ada user."
+              description="Tambah user pertama agar tim bisa login ke aplikasi."
             />
           )}
         </CardContent>

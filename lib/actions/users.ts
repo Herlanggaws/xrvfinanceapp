@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/actions/auth";
+import { requireUser } from "@/lib/actions/auth";
 import {
   actionError,
   actionOk,
@@ -18,15 +18,14 @@ export async function createUserAction(
   formData: FormData,
 ): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    await requireUser();
     await createUser({
       email: String(formData.get("email") ?? ""),
       password: String(formData.get("password") ?? ""),
-      fullName: String(formData.get("fullName") ?? "") || null,
     });
     revalidateUserPaths();
     return actionOk();
   } catch (error) {
-    return actionError(error, "Failed to create user");
+    return actionError(error, "Gagal menambah user");
   }
 }
