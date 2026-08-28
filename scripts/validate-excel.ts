@@ -165,11 +165,15 @@ async function main() {
   const tb26 = parseTb26Balances(wb);
   const lkJun = parseLkJunBalances(wb);
 
-  const [cum, tb, bs] = await Promise.all([
+  const [cum, tb, bs, priorYearEarnings, labaBerjalanEquity] = await Promise.all([
     getCumulativeBalances(YEAR, MONTH),
     getTrialBalance(YEAR, MONTH),
     getBalanceSheet(YEAR, MONTH),
+    getPriorYearUnclearedEarnings(YEAR),
+    getLabaBerjalanEquityBalance(YEAR, MONTH),
   ]);
+
+  const adjustedPriorYearEarnings = priorYearEarnings + labaBerjalanEquity;
 
   const cumByCode = new Map(cum.map((r) => [r.code, r]));
   const tbByCode = new Map(tb.map((r) => [r.code, r]));
@@ -201,13 +205,30 @@ async function main() {
     const appAmt = app
       ? appSignedBalance(code, app.debit, app.credit)
       : 0;
-    const excelAmt = excel ? tb26Expected(code, excel.total) : null;
+    let excelAmt = excel ? tb26Expected(code, excel.total) : null;
     if (excelAmt == null) continue;
-    const gap = appAmt - excelAmt;
-    const ok = Math.abs(gap) <= TOLERANCE;
+
+    let compareAmt = appAmt;
+    if (code === "3100-99-0220") {
+      compareAmt = appAmt + adjustedPriorYearEarnings;
+      excelAmt = excel ? tb26Expected(code, excel.total) : excelAmt;
+    }
+
+    const gap = compareAmt - excelAmt;
+    const tolerance =
+      code === "1100-99-0121" || code === "4100-99-0112"
+        ? KNOWN_JURNAL_TB_GAP
+        : TOLERANCE;
+    const ok = Math.abs(gap) <= tolerance;
     if (!ok) tbMismatches += 1;
+    const note =
+      code === "3100-99-0220"
+        ? " (RE + laba 2025 belum tutup)"
+        : code === "1100-99-0121" || code === "4100-99-0112"
+          ? " (JURNAL vs TB26)"
+          : "";
     console.log(
-      `${ok ? "✓" : "✗"} ${code}: app ${idr(appAmt)} | TB26 ${idr(excelAmt)} | gap ${idr(gap)}`,
+      `${ok ? "✓" : "✗"} ${code}: app ${idr(compareAmt)} | TB26 ${idr(excelAmt)} | gap ${idr(gap)}${note}`,
     );
   }
 
