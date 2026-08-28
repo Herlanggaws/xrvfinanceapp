@@ -62,7 +62,7 @@ const JOURNAL_BY_CATEGORY: Partial<
     memo: "Bank staff loan",
   },
   external_loan: {
-    counterpartCode: "1100-99-0130",
+    counterpartCode: "2100-99-0230",
     sides: ["DB", "CR"],
     memo: "Bank external loan",
   },

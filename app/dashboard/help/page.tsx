@@ -230,8 +230,8 @@ export default function HelpPage() {
           entertainment; <BadgeInline>tools</BadgeInline> → perlengkapan alat
           kerja &amp; kantor (mis. Cursor, GSuite / SaaS);{" "}
           <BadgeInline>staff_loan</BadgeInline> → piutang
-          karyawan; <BadgeInline>external_loan</BadgeInline> → piutang lain /
-          pihak ketiga (DB = pinjam ke luar, CR = pelunasan);{" "}
+          karyawan; <BadgeInline>external_loan</BadgeInline> → hutang pinjaman
+          (CR = terima pinjaman, DB = bayar/cicil);{" "}
           <BadgeInline>interbank</BadgeInline> → pindah kas BCA↔BTN (atau
           Kas↔BCA); categorize di <em>satu</em> sisi mutasi saja supaya tidak
           dobel; <BadgeInline>interest</BadgeInline> (CR) → pendapatan bunga.{" "}
@@ -259,8 +259,8 @@ export default function HelpPage() {
             balance.
           </li>
           <li>
-            Filter by tahun, bulan, source, project. Hapus hanya untuk jurnal
-            yang boleh dihapus (biasanya manual/excel).
+            Filter by tahun, bulan, rentang tanggal (dari–sampai), dan project.
+            Hapus hanya untuk jurnal yang boleh dihapus (biasanya manual/excel).
           </li>
           <li>
             Reverse entry dipakai untuk membatalkan jurnal tanpa menghapus
@@ -279,6 +279,28 @@ export default function HelpPage() {
             <GuideLink href="/dashboard/reports">Reports</GuideLink> — P&amp;L,
             Trial Balance, Balance Sheet, Project P&amp;L. Filter tahun dan
             bulan.
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-stone-600">
+              <li>
+                <span className="font-medium text-stone-800">P&amp;L / Trial
+                Balance</span>{" "}
+                = aktivitas di tahun (atau YTD) yang dipilih saja.
+              </li>
+              <li>
+                <span className="font-medium text-stone-800">Balance Sheet</span>{" "}
+                = saldo kumulatif sampai akhir periode (termasuk tahun
+                sebelumnya). Laba tahun berjalan &amp; PPh Final di-plug dari
+                P&amp;L; laba tahun lalu yang belum di-close ke Laba Ditahan
+                juga di-plug. Peringatan muncul bila ada saldo anomali (bank
+                negatif, akumulasi depresiasi tanpa aset kotor, aset fully
+                depreciated, dll.).
+              </li>
+              <li>
+                <span className="font-medium text-stone-800">Depresiasi aset</span>{" "}
+                — posting manual bulanan (Dr beban dep / Cr akumulasi dep). Bila
+                net book aset sudah Rp&nbsp;0, hentikan depresiasi; tambah cost
+                dulu jika ada asset baru.
+              </li>
+            </ul>
           </li>
           <li>
             <GuideLink href="/dashboard/export">Export</GuideLink> — unduh CSV

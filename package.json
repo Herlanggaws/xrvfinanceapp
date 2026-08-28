@@ -9,7 +9,12 @@
     "lint": "eslint",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx --env-file=.env.local scripts/seed.ts",
-    "db:import": "tsx --env-file=.env.local scripts/import-xlsx.ts"
+    "db:import": "tsx --env-file=.env.local scripts/import-xlsx.ts",
+    "db:fix-bs": "tsx --env-file=.env.local scripts/fix-balance-sheet.ts",
+    "db:fix-ar": "tsx --env-file=.env.local scripts/fix-ar.ts",
+    "db:reset": "tsx --env-file=.env.local scripts/reset-db.ts",
+    "db:validate-excel": "tsx --env-file=.env.local scripts/validate-excel.ts",
+    "db:phase1": "npm run db:reset -- --confirm && npm run db:seed && npm run db:import && npm run db:validate-excel"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

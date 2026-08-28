@@ -1,10 +1,9 @@
-import "dotenv/config";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../db/schema";
 
-const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL!;
+const url = process.env.DATABASE_URL ?? process.env.DIRECT_URL!;
 const client = postgres(url, { prepare: false, max: 1 });
 const db = drizzle(client, { schema });
 
@@ -31,6 +30,7 @@ const COA_SEED: Array<{
     name: "Clearing Elang",
     statementType: "BS",
   },
+  { code: "2100-99-0230", name: "Hutang Pinjaman", statementType: "BS" },
   { code: "3100-99-0210", name: "Modal", statementType: "BS" },
   { code: "3100-99-0220", name: "Laba Ditahan", statementType: "BS" },
   { code: "3100-99-0230", name: "Laba Berjalan", statementType: "BS" },

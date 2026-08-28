@@ -2,6 +2,8 @@
 
 Dokumen ini merangkum **improvement fitur & UI** berdasarkan kondisi existing app, plus **action plan** bertahap supaya bisa dieksekusi tanpa over-scope.
 
+**Temuan masalah & saran fitur dari audit/data:** lihat [`feedback.md`](./feedback.md) (log insiden, kebijakan ops, backlog P0–P2 dari buku nyata).
+
 **Konteks singkat:** App sudah solid di AR (invoice + payment), bank mutasi match, double-entry journals, TB/P&L, export CSV, dan Hermes MCP. Yang paling polished: **Journals**. Yang paling tipikal kurang: master data UI, lifecycle invoice setelah create, balance sheet sungguhan, feedback error, dan konsistensi UI antar halaman.
 
 ---

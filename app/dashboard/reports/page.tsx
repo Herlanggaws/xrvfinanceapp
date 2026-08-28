@@ -54,6 +54,11 @@ function periodLabel(year: number, month?: number) {
   return `${year} YTD through ${String(month).padStart(2, "0")}`;
 }
 
+function balanceSheetPeriodLabel(year: number, month?: number) {
+  if (month == null) return `cumulative through ${year}`;
+  return `cumulative through ${year}-${String(month).padStart(2, "0")}`;
+}
+
 function exportHref(
   kind: "journals" | "trial-balance" | "pnl",
   year: number,
@@ -144,8 +149,10 @@ export default async function ReportsPage({
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
             <div>
               <div className="flex items-center gap-1.5">
-                <CardTitle>Balance sheet — {label}</CardTitle>
-                <InfoTooltip content="Neraca dari saldo akun BS di trial balance: aset (1xxx), liabilitas (2xxx), ekuitas (3xxx). Laba tahun berjalan dan PPh Final dihitung dari P&L agar A = L + E tetap tertutup." />
+                <CardTitle>
+                  Balance sheet — {balanceSheetPeriodLabel(year, month)}
+                </CardTitle>
+                <InfoTooltip content="Neraca kumulatif: saldo akun BS dari semua jurnal sampai akhir periode (termasuk tahun sebelumnya). Laba tahun berjalan dan PPh Final dihitung dari P&L tahun filter. Laba tahun lalu yang belum di-close ke Laba Ditahan di-plug otomatis." />
               </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-stone-500">
                 <span>Assets = Liabilities + Equity</span>
@@ -158,9 +165,19 @@ export default async function ReportsPage({
             </div>
           </CardHeader>
           <CardContent className="space-y-8">
+            {bs.warnings.length > 0 ? (
+              <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <p className="font-medium">Anomali data</p>
+                <ul className="list-disc space-y-1 pl-5">
+                  {bs.warnings.map((w) => (
+                    <li key={w.code}>{w.message}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <BalanceSection
               title="Assets"
-              tooltip="Akun aset (kode 1xxx): kas, bank, piutang, dll. Saldo = debit − credit."
+              tooltip="Akun aset (kode 1xxx): kas, bank, piutang, dll. Saldo kumulatif = debit − credit."
               lines={bs.assets}
               total={bs.totals.assets}
             />
@@ -172,7 +189,7 @@ export default async function ReportsPage({
             />
             <BalanceSection
               title="Equity"
-              tooltip="Akun ekuitas (kode 3xxx) plus laba tahun berjalan dari P&L. Akun Laba Berjalan di COA diganti plug computed agar tidak double-count."
+              tooltip="Akun ekuitas (kode 3xxx) plus laba tahun berjalan dari P&L, dan laba tahun lalu belum ditutup bila ada. Akun Laba Berjalan di COA diganti plug computed agar tidak double-count."
               lines={bs.equity}
               total={bs.totals.equity}
             />
@@ -208,7 +225,7 @@ export default async function ReportsPage({
             <div>
               <div className="flex items-center gap-1.5">
                 <CardTitle>Trial balance — {label}</CardTitle>
-                <InfoTooltip content="Neraca saldo: total debit dan credit per akun dari jurnal di periode (tahun penuh atau YTD sampai bulan). Balance = debit − credit. Dipakai sebagai dasar P&L dan balance sheet." />
+                <InfoTooltip content="Neraca saldo periode (tahun penuh atau YTD sampai bulan): total debit dan credit per akun dari jurnal di tahun filter saja — tidak termasuk saldo tahun sebelumnya. Balance = debit − credit. Dipakai sebagai dasar P&L. Balance sheet memakai saldo kumulatif terpisah." />
               </div>
               <CardDescription>
                 Debit {formatIdr(debitTotal)} · Credit {formatIdr(creditTotal)}

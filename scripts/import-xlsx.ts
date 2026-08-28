@@ -2,9 +2,8 @@
  * One-off Excel migration from:
  * 0. INVOICE - PT ELANG SENANG SEJAHTERA.xlsx
  *
- * Import order: COA → customers/projects/invoices/payments → bank (optional) → journals
+ * Import order: COA → customers/projects/invoices/payments → JURNAL (GL)
  */
-import "dotenv/config";
 import fs from "fs";
 import path from "path";
 import * as XLSX from "xlsx";
@@ -14,13 +13,13 @@ import postgres from "postgres";
 import * as schema from "../db/schema";
 import { toRupiah } from "../lib/money";
 
-const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL!;
+const url = process.env.DATABASE_URL ?? process.env.DIRECT_URL!;
 const client = postgres(url, { prepare: false, max: 1 });
 const db = drizzle(client, { schema });
 
 const XLSX_PATH = path.join(
   process.cwd(),
-  "0. INVOICE - PT ELANG SENANG SEJAHTERA.xlsx",
+  "docs/sources/0. INVOICE - PT ELANG SENANG SEJAHTERA.xlsx",
 );
 
 function excelSerialToIso(serial: unknown): string | null {
@@ -199,22 +198,227 @@ async function importDetail(wb: XLSX.WorkBook) {
   return { invoices: invoicesCount, payments: paymentsCount, customers: customersCount };
 }
 
-async function importJurnal(wb: XLSX.WorkBook) {
-  const sheet = wb.Sheets.JURNAL;
-  if (!sheet) return 0;
+function voucherTotals(lines: Array<{ debit: number; credit: number }>) {
+  const debit = lines.reduce((s, l) => s + l.debit, 0);
+  const credit = lines.reduce((s, l) => s + l.credit, 0);
+  return { debit, credit };
+}
 
-  type Line = {
+function isBalanced(lines: Array<{ debit: number; credit: number }>) {
+  const { debit, credit } = voucherTotals(lines);
+  return debit === credit && debit > 0;
+}
+
+const BANK_COAS = new Set(["1100-99-0112", "1100-99-0113"]);
+const PIUTANG = "1100-99-0121";
+
+type JurnalLine = {
+  date: string;
+  month: number;
+  year: number;
+  coa: string;
+  debit: number;
+  credit: number;
+  ref: string;
+  project: string;
+};
+
+function toVoucher(group: JurnalLine[]) {
+  return {
+    date: group[0].date,
+    month: group[0].month,
+    year: group[0].year,
+    ref: group[0].ref,
+    project: group[0].project,
+    lines: group.map((l) => ({
+      coa: l.coa,
+      debit: l.debit,
+      credit: l.credit,
+    })),
+  };
+}
+
+/** CFO JURNAL uses split refs for payroll (Dr per line, Cr bank on shorter ref). */
+function groupJurnalVouchers(lines: JurnalLine[]) {
+  const used = new Set<number>();
+  const vouchers: Array<{
     date: string;
     month: number;
     year: number;
-    coa: string;
-    debit: number;
-    credit: number;
     ref: string;
     project: string;
-  };
+    lines: Array<{ coa: string; debit: number; credit: number }>;
+  }> = [];
 
-  const lines: Line[] = [];
+  const byExact = new Map<string, number[]>();
+  lines.forEach((line, index) => {
+    const key = `${line.date}::${line.ref}`;
+    const bucket = byExact.get(key) ?? [];
+    bucket.push(index);
+    byExact.set(key, bucket);
+  });
+
+  for (const indices of byExact.values()) {
+    const group = indices.map((i) => lines[i]);
+    if (!isBalanced(group)) continue;
+    vouchers.push({
+      date: group[0].date,
+      month: group[0].month,
+      year: group[0].year,
+      ref: group[0].ref,
+      project: group[0].project,
+      lines: group.map((l) => ({
+        coa: l.coa,
+        debit: l.debit,
+        credit: l.credit,
+      })),
+    });
+    indices.forEach((i) => used.add(i));
+  }
+
+  const byDate = new Map<string, number[]>();
+  lines.forEach((line, index) => {
+    if (used.has(index)) return;
+    const bucket = byDate.get(line.date) ?? [];
+    bucket.push(index);
+    byDate.set(line.date, bucket);
+  });
+
+  for (const [date, indices] of byDate) {
+    const pool = indices.filter((i) => !used.has(i));
+    const bankCredits = pool.filter(
+      (i) => lines[i].credit > 0 && BANK_COAS.has(lines[i].coa),
+    );
+
+    for (const anchorIdx of bankCredits) {
+      if (used.has(anchorIdx)) continue;
+      const anchorRef = lines[anchorIdx].ref;
+      const groupIdx = pool.filter(
+        (i) =>
+          !used.has(i) &&
+          (lines[i].ref === anchorRef ||
+            lines[i].ref.startsWith(`${anchorRef} -`)),
+      );
+      const group = groupIdx.map((i) => lines[i]);
+      if (!isBalanced(group)) continue;
+
+      vouchers.push({
+        date,
+        month: group[0].month,
+        year: group[0].year,
+        ref: anchorRef,
+        project: group[0].project,
+        lines: group.map((l) => ({
+          coa: l.coa,
+          debit: l.debit,
+          credit: l.credit,
+        })),
+      });
+      groupIdx.forEach((i) => used.add(i));
+    }
+  }
+
+  let i = 0;
+  while (i < lines.length) {
+    if (used.has(i)) {
+      i += 1;
+      continue;
+    }
+    const group = [lines[i]];
+    let j = i + 1;
+    while (
+      j < lines.length &&
+      !used.has(j) &&
+      lines[j].date === lines[i].date &&
+      lines[j].ref === lines[i].ref
+    ) {
+      group.push(lines[j]);
+      j += 1;
+    }
+    if (isBalanced(group)) {
+      vouchers.push(toVoucher(group));
+      for (let k = i; k < j; k++) used.add(k);
+    }
+    i = j;
+  }
+
+  // Potongan gaji: Cr Piutang Karyawan + Dr expense same date (ref contains name).
+  for (const [date, indices] of byDate) {
+    const pool = indices.filter((idx) => !used.has(idx));
+    for (const creditIdx of pool.filter(
+      (idx) =>
+        lines[idx].coa === "1100-99-0131" && lines[idx].credit > 0,
+    )) {
+      if (used.has(creditIdx)) continue;
+      const name = lines[creditIdx].ref.replace(/^POTONGAN GAJI\s+/i, "").trim();
+      if (!name) continue;
+      const groupIdx = pool.filter(
+        (idx) =>
+          !used.has(idx) &&
+          (idx === creditIdx ||
+            (lines[idx].debit > 0 && lines[idx].ref.includes(name))),
+      );
+      const group = groupIdx.map((idx) => lines[idx]);
+      if (!isBalanced(group)) continue;
+      vouchers.push(toVoucher(group));
+      groupIdx.forEach((idx) => used.add(idx));
+    }
+  }
+
+  // Opening balance: Saldo Berjalan + orphan piutang credits on same date.
+  for (let r = 0; r < lines.length; r++) {
+    if (used.has(r) || !lines[r].ref.includes("Saldo Berjalan")) continue;
+    const groupIdx = [r];
+    for (let s = 0; s < lines.length; s++) {
+      if (used.has(s) || s === r || lines[s].date !== lines[r].date) continue;
+      if (
+        lines[s].coa === PIUTANG &&
+        lines[s].credit > 0 &&
+        !lines[s].ref.includes("Saldo Berjalan")
+      ) {
+        groupIdx.push(s);
+      }
+    }
+    const group = groupIdx.map((idx) => lines[idx]);
+    if (!isBalanced(group)) continue;
+    vouchers.push(toVoucher(group));
+    groupIdx.forEach((idx) => used.add(idx));
+  }
+
+  // Same-day remainder: all unused lines on a date that balance together.
+  for (const [, indices] of byDate) {
+    const groupIdx = indices.filter((idx) => !used.has(idx));
+    if (groupIdx.length === 0) continue;
+    const group = groupIdx.map((idx) => lines[idx]);
+    if (!isBalanced(group)) continue;
+    vouchers.push(toVoucher(group));
+    groupIdx.forEach((idx) => used.add(idx));
+  }
+
+  // Cross-date: identical ref, split across adjacent days (common on TRSF exports).
+  const byRef = new Map<string, number[]>();
+  lines.forEach((line, index) => {
+    if (used.has(index)) return;
+    const bucket = byRef.get(line.ref) ?? [];
+    bucket.push(index);
+    byRef.set(line.ref, bucket);
+  });
+  for (const groupIdx of byRef.values()) {
+    if (groupIdx.length < 2) continue;
+    const group = groupIdx.map((idx) => lines[idx]);
+    if (!isBalanced(group)) continue;
+    vouchers.push(toVoucher(group));
+    groupIdx.forEach((idx) => used.add(idx));
+  }
+
+  return vouchers;
+}
+
+async function importJurnal(wb: XLSX.WorkBook) {
+  const sheet = wb.Sheets.JURNAL;
+  if (!sheet) return { imported: 0, skipped: 0 };
+
+  const lines: JurnalLine[] = [];
   for (let r = 7; r < 2000; r++) {
     const no = sheet[`A${r}`]?.v;
     if (no == null) continue;
@@ -237,30 +441,13 @@ async function importJurnal(wb: XLSX.WorkBook) {
     });
   }
 
-  // Group consecutive pairs that share date+ref into vouchers of 2+ lines
+  const voucherGroups = groupJurnalVouchers(lines);
+  const lineCount = lines.length;
+
   let imported = 0;
-  let i = 0;
-  while (i < lines.length) {
-    const group = [lines[i]];
-    let j = i + 1;
-    while (
-      j < lines.length &&
-      lines[j].date === lines[i].date &&
-      lines[j].ref === lines[i].ref
-    ) {
-      group.push(lines[j]);
-      j += 1;
-    }
-
-    const debit = group.reduce((s, l) => s + l.debit, 0);
-    const credit = group.reduce((s, l) => s + l.credit, 0);
-    if (debit !== credit || debit === 0) {
-      i = j;
-      continue;
-    }
-
+  for (const group of voucherGroups) {
     // ensure accounts exist
-    for (const line of group) {
+    for (const line of group.lines) {
       const existing = await db.query.accounts.findFirst({
         where: eq(schema.accounts.code, line.coa),
       });
@@ -278,18 +465,18 @@ async function importJurnal(wb: XLSX.WorkBook) {
     const [entry] = await db
       .insert(schema.journalEntries)
       .values({
-        entryDate: group[0].date,
-        month: group[0].month,
-        year: group[0].year,
-        refNumber: group[0].ref || null,
-        projectLabel: group[0].project || null,
+        entryDate: group.date,
+        month: group.month,
+        year: group.year,
+        refNumber: group.ref || null,
+        projectLabel: group.project || null,
         sourceType: "excel_jurnal",
         memo: "Imported from JURNAL sheet",
       })
       .returning();
 
     let lineNo = 1;
-    for (const line of group) {
+    for (const line of group.lines) {
       const account = await db.query.accounts.findFirst({
         where: eq(schema.accounts.code, line.coa),
       });
@@ -303,10 +490,10 @@ async function importJurnal(wb: XLSX.WorkBook) {
       });
     }
     imported += 1;
-    i = j;
   }
 
-  return imported;
+  const covered = voucherGroups.reduce((s, v) => s + v.lines.length, 0);
+  return { imported, skipped: lineCount - covered };
 }
 
 async function main() {
@@ -338,7 +525,9 @@ async function main() {
   console.log("Detail import:", detail);
 
   const journals = await importJurnal(wb);
-  console.log(`Journal vouchers imported: ${journals}`);
+  console.log(
+    `Journal vouchers imported: ${journals.imported} (${journals.skipped} JURNAL lines in unbalanced groups)`,
+  );
 
   const [invTotals] = await db
     .select({

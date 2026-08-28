@@ -46,6 +46,8 @@ export function JournalsFilters({
   const currentYear =
     yearFromUrl === "all" ? "all" : (yearFromUrl ?? String(defaultYear));
   const currentMonth = searchParams.get("month") ?? "";
+  const currentFrom = searchParams.get("from") ?? "";
+  const currentTo = searchParams.get("to") ?? "";
   const currentProject = searchParams.get("project") ?? "";
 
   const [q, setQ] = useState(currentQ);
@@ -86,11 +88,25 @@ export function JournalsFilters({
     return () => window.clearTimeout(handle);
   }, [q, currentQ, searchParams, pathname, router]);
 
+  function pushDateRange(updates: { from?: string | null; to?: string | null }) {
+    let from = updates.from !== undefined ? updates.from : currentFrom || null;
+    let to = updates.to !== undefined ? updates.to : currentTo || null;
+
+    if (from && to && from > to) {
+      [from, to] = [to, from];
+    }
+
+    pushParams({
+      from: from || null,
+      to: to || null,
+    });
+  }
+
   return (
     <div
-      className={`grid gap-3 md:grid-cols-4 ${isPending ? "opacity-70" : ""}`}
+      className={`grid gap-3 md:grid-cols-3 lg:grid-cols-6 ${isPending ? "opacity-70" : ""}`}
     >
-      <div className="space-y-2 md:col-span-1">
+      <div className="space-y-2 md:col-span-1 lg:col-span-1">
         <Label htmlFor="journal-search">Search</Label>
         <Input
           id="journal-search"
@@ -140,6 +156,24 @@ export function JournalsFilters({
             ))}
           </SelectContent>
         </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="journal-from">From</Label>
+        <Input
+          id="journal-from"
+          type="date"
+          value={currentFrom}
+          onChange={(e) => pushDateRange({ from: e.target.value || null })}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="journal-to">To</Label>
+        <Input
+          id="journal-to"
+          type="date"
+          value={currentTo}
+          onChange={(e) => pushDateRange({ to: e.target.value || null })}
+        />
       </div>
       <div className="space-y-2">
         <Label htmlFor="journal-project">Project</Label>

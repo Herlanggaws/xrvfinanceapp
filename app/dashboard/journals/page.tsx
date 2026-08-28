@@ -10,6 +10,7 @@ import {
   findReversalsForEntries,
   isJournalDeletable,
   isJournalReversible,
+  parseIsoDate,
 } from "@/lib/services/journals";
 import { getDefaultYear } from "@/lib/services/settings";
 import { AddJournalDialog } from "@/components/add-journal-dialog";
@@ -55,6 +56,8 @@ export default async function JournalsPage({
       ? undefined
       : (parsePositiveInt(yearParam) ?? currentYear);
   const month = parsePositiveInt(firstParam(params.month));
+  const dateFrom = parseIsoDate(firstParam(params.from));
+  const dateTo = parseIsoDate(firstParam(params.to));
   const project = firstParam(params.project) || undefined;
   const page = parsePositiveInt(firstParam(params.page)) ?? 1;
 
@@ -65,7 +68,7 @@ export default async function JournalsPage({
       .where(and(eq(accounts.isActive, true), eq(accounts.isHeader, false)))
       .orderBy(asc(accounts.code)),
     listJournalProjectLabels(),
-    listJournals({ q, year, month, project, page, pageSize: 20 }),
+    listJournals({ q, year, month, dateFrom, dateTo, project, page, pageSize: 20 }),
   ]);
 
   const leafAccounts = coa;
@@ -80,7 +83,13 @@ export default async function JournalsPage({
   ).sort((a, b) => b - a);
 
   const hasActiveFilters = Boolean(
-    q || month || project || yearParam === "all" || (year != null && year !== currentYear),
+    q ||
+      month ||
+      dateFrom ||
+      dateTo ||
+      project ||
+      yearParam === "all" ||
+      (year != null && year !== currentYear),
   );
   const { items: journals, total, pageSize } = result;
   const reversalMap = await findReversalsForEntries(journals.map((j) => j.id));

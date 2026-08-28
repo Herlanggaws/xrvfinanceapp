@@ -1,0 +1,44 @@
+---
+description: Log operational/data problems and feature suggestions in docs/feedback.md
+alwaysApply: true
+---
+
+# Update feedback.md when problems or feature ideas appear
+
+Canonical log: `docs/feedback.md` (same folder as `docs/IMPROVEMENT-PLAN.md`).
+
+## When you MUST append to feedback.md
+
+In the **same change** or **same session conclusion** when you:
+
+- Find a **data**, **accounting**, or **reconciliation** bug (wrong balance, double journal, wrong COA, missing carry-forward, etc.)
+- Identify a **product gap** that caused or would prevent the issue (missing guard, missing UI, silent auto-journal failure)
+- Recommend a **new feature or ops rule** from audit/debug/review (not already captured with status **Fixed**)
+
+## What to add
+
+1. **Temuan masalah** table — ID `FB-YYYY-MM-DD-NN`, area, masalah, dampak, perbaikan, status (`Open` / `Fixed` / `Verified`)
+2. **Saran fitur** table — ID `FS-YYYY-MM-DD-NN`, priority P0/P1/P2, link to triggering FB- IDs; reference IMPROVEMENT-PLAN IDs (F1, F16, …) when applicable
+3. Update **Kebijakan ops** if the team agrees a new rule (one row)
+4. Append **Changelog dokumen** row at bottom
+
+Keep entries concise; link files (`lib/...`, `scripts/...`) and journal refs when known.
+
+## When you can skip
+
+- Pure refactor/style with no new operational insight
+- Issue already logged with same root cause and status still accurate
+- Feature already in `feedback.md` or `IMPROVEMENT-PLAN.md` with no new detail — update status only
+
+## Do not duplicate blindly
+
+- **IMPROVEMENT-PLAN.md** = roadmap & UI/feature backlog
+- **feedback.md** = evidence from real incidents + guardrails + data fixes
+
+Cross-link plan IDs; do not copy entire IMPROVEMENT-PLAN tables into feedback.
+
+## Checklist
+
+1. Would another agent repeat this mistake without this log entry? → add FB row
+2. Is there a preventable feature? → add FS row with priority
+3. Was data fixed via script? → note flag in **Script & perbaikan data**

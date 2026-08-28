@@ -1,4 +1,16 @@
-import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { db } from "@/db";
 import {
   accounts,
@@ -16,10 +28,52 @@ import { toRupiah } from "@/lib/money";
 import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
 import { getSettings } from "@/lib/services/settings";
 
+const LABA_BERJALAN_CODE = "3100-99-0230";
+const ACCUM_DEP_PREFIX = "1100-99-022";
+const GROSS_FA_CODES = [
+  "1100-99-0211",
+  "1100-99-0212",
+  "1100-99-0213",
+  "1100-99-0214",
+] as const;
+const BANK_ASSET_CODES = new Set([
+  "1100-99-0111",
+  "1100-99-0112",
+  "1100-99-0113",
+]);
+
+function periodThroughFilter(year: number, month?: number) {
+  if (month == null) {
+    return or(
+      lt(journalEntries.year, year),
+      eq(journalEntries.year, year),
+    )!;
+  }
+  return or(
+    lt(journalEntries.year, year),
+    and(eq(journalEntries.year, year), sql`${journalEntries.month} <= ${month}`),
+  )!;
+}
+
+function isContraAsset(code: string) {
+  return code.startsWith(ACCUM_DEP_PREFIX);
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function parseIsoDate(value?: string) {
+  if (!value || !ISO_DATE_RE.test(value)) return undefined;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  return value;
+}
+
 export type ListJournalsInput = {
   q?: string;
   year?: number;
   month?: number;
+  dateFrom?: string;
+  dateTo?: string;
   project?: string;
   page?: number;
   pageSize?: number;
@@ -136,17 +190,206 @@ export type BalanceSheetLine = {
   isComputed?: boolean;
 };
 
-export async function getBalanceSheet(year: number, month?: number) {
-  const [tb, pnl] = await Promise.all([
-    getTrialBalance(year, month),
-    getProfitAndLoss(year, month),
+export type BalanceSheetWarning = {
+  code: string;
+  severity: "warning" | "info";
+  message: string;
+};
+
+export type TrialBalanceRow = {
+  code: string;
+  name: string;
+  statementType: "BS" | "LR";
+  debit: number;
+  credit: number;
+  balance: number;
+};
+
+/** Cumulative balances through period end (includes prior years). */
+export async function getCumulativeBalances(
+  year: number,
+  month?: number,
+): Promise<TrialBalanceRow[]> {
+  const rows = await db
+    .select({
+      code: accounts.code,
+      name: accounts.name,
+      statementType: accounts.statementType,
+      debit: sql<number>`coalesce(sum(${journalLines.debit}), 0)`,
+      credit: sql<number>`coalesce(sum(${journalLines.credit}), 0)`,
+    })
+    .from(journalLines)
+    .innerJoin(
+      journalEntries,
+      eq(journalLines.journalEntryId, journalEntries.id),
+    )
+    .innerJoin(accounts, eq(journalLines.accountId, accounts.id))
+    .where(periodThroughFilter(year, month))
+    .groupBy(accounts.code, accounts.name, accounts.statementType)
+    .orderBy(accounts.code);
+
+  return rows.map((r) => ({
+    ...r,
+    statementType: r.statementType as "BS" | "LR",
+    debit: Number(r.debit),
+    credit: Number(r.credit),
+    balance: Number(r.debit) - Number(r.credit),
+  }));
+}
+
+/** Uncleared P&L net (credit − debit) for years before `year`. */
+export async function getPriorYearUnclearedEarnings(year: number) {
+  const rows = await db
+    .select({
+      debit: sql<number>`coalesce(sum(${journalLines.debit}), 0)`,
+      credit: sql<number>`coalesce(sum(${journalLines.credit}), 0)`,
+    })
+    .from(journalLines)
+    .innerJoin(
+      journalEntries,
+      eq(journalLines.journalEntryId, journalEntries.id),
+    )
+    .innerJoin(accounts, eq(journalLines.accountId, accounts.id))
+    .where(
+      and(lt(journalEntries.year, year), eq(accounts.statementType, "LR")),
+    );
+
+  const debit = Number(rows[0]?.debit ?? 0);
+  const credit = Number(rows[0]?.credit ?? 0);
+  return credit - debit;
+}
+
+/** Equity-normal balance on Laba Berjalan (credit − debit). Often holds partial prior-year close from Excel import. */
+export async function getLabaBerjalanEquityBalance(
+  year: number,
+  month?: number,
+) {
+  const rows = await db
+    .select({
+      debit: sql<number>`coalesce(sum(${journalLines.debit}), 0)`,
+      credit: sql<number>`coalesce(sum(${journalLines.credit}), 0)`,
+    })
+    .from(journalLines)
+    .innerJoin(
+      journalEntries,
+      eq(journalLines.journalEntryId, journalEntries.id),
+    )
+    .innerJoin(accounts, eq(journalLines.accountId, accounts.id))
+    .where(
+      and(
+        eq(accounts.code, LABA_BERJALAN_CODE),
+        periodThroughFilter(year, month),
+      ),
+    );
+
+  const debit = Number(rows[0]?.debit ?? 0);
+  const credit = Number(rows[0]?.credit ?? 0);
+  return credit - debit;
+}
+
+/** Prior-year earnings not yet in Laba Ditahan, net of partial close already in Laba Berjalan. */
+export async function getAdjustedPriorYearUnclearedEarnings(
+  year: number,
+  month?: number,
+) {
+  const [prior, labaBerjalan] = await Promise.all([
+    getPriorYearUnclearedEarnings(year),
+    getLabaBerjalanEquityBalance(year, month),
   ]);
+  return prior + labaBerjalan;
+}
+
+function buildBalanceSheetWarnings(
+  assets: BalanceSheetLine[],
+  liabilities: BalanceSheetLine[],
+  priorYearEarnings: number,
+): BalanceSheetWarning[] {
+  const warnings: BalanceSheetWarning[] = [];
+
+  for (const line of assets) {
+    if (isContraAsset(line.code)) continue;
+    if (line.amount < 0) {
+      const kind = BANK_ASSET_CODES.has(line.code) ? "Bank/kas" : "Aset";
+      warnings.push({
+        code: `credit-balance:${line.code}`,
+        severity: "warning",
+        message: `${kind} ${line.code} ${line.name} bersaldo kredit (${line.amount}). Cek opening plug, rekonsiliasi, atau salah klasifikasi.`,
+      });
+    }
+  }
+
+  for (const line of liabilities) {
+    if (line.isComputed) continue;
+    if (line.amount < 0) {
+      warnings.push({
+        code: `debit-balance:${line.code}`,
+        severity: "warning",
+        message: `Liabilitas ${line.code} ${line.name} bersaldo debit (${line.amount}).`,
+      });
+    }
+  }
+
+  const accum = assets.filter((l) => isContraAsset(l.code) && l.amount !== 0);
+  const hasGrossFa = assets.some(
+    (l) => GROSS_FA_CODES.includes(l.code as (typeof GROSS_FA_CODES)[number]) && l.amount > 0,
+  );
+  if (accum.length > 0 && !hasGrossFa) {
+    warnings.push({
+      code: "fa-accum-without-cost",
+      severity: "warning",
+      message:
+        "Ada akumulasi depresiasi tanpa saldo aset tetap kotor. Capitalize cost historis atau reverse depresiasi yang salah.",
+    });
+  }
+
+  for (const grossCode of GROSS_FA_CODES) {
+    const accumCode = grossCode.replace("-021", "-022");
+    const costLine = assets.find((l) => l.code === grossCode);
+    const accumLine = assets.find((l) => l.code === accumCode);
+    if (!costLine || !accumLine || costLine.amount <= 0) continue;
+
+    const netBook = costLine.amount + accumLine.amount;
+    if (netBook < 0) {
+      warnings.push({
+        code: `fa-over-depreciated:${grossCode}`,
+        severity: "warning",
+        message: `${costLine.name} over-depreciated (net book ${netBook.toLocaleString("id-ID")}). Stop atau koreksi jurnal depresiasi.`,
+      });
+    } else if (netBook === 0) {
+      warnings.push({
+        code: `fa-fully-depreciated:${grossCode}`,
+        severity: "info",
+        message: `${costLine.name} sudah fully depreciated (net book Rp 0). Jangan posting depresiasi bulan berikutnya kecuali ada penambahan cost.`,
+      });
+    }
+  }
+
+  if (priorYearEarnings !== 0) {
+    warnings.push({
+      code: "prior-year-unclosed",
+      severity: "info",
+      message: `Laba/rugi tahun lalu belum ditutup ke Laba Ditahan (Rp ${Math.abs(priorYearEarnings).toLocaleString("id-ID")}). Sudah di-plug di ekuitas; jalankan year-close untuk membersihkannya.`,
+    });
+  }
+
+  return warnings;
+}
+
+export async function getBalanceSheet(year: number, month?: number) {
+  const [cum, pnl, priorYearEarnings, labaBerjalanEquity] = await Promise.all([
+    getCumulativeBalances(year, month),
+    getProfitAndLoss(year, month),
+    getPriorYearUnclearedEarnings(year),
+    getLabaBerjalanEquityBalance(year, month),
+  ]);
+
+  const adjustedPriorYearEarnings = priorYearEarnings + labaBerjalanEquity;
 
   const assets: BalanceSheetLine[] = [];
   const liabilities: BalanceSheetLine[] = [];
   const equity: BalanceSheetLine[] = [];
 
-  for (const row of tb) {
+  for (const row of cum) {
     if (row.statementType !== "BS") continue;
     const prefix = row.code.charAt(0);
     if (prefix === "1") {
@@ -159,7 +402,7 @@ export async function getBalanceSheet(year: number, month?: number) {
       liabilities.push({ code: row.code, name: row.name, amount });
     } else if (prefix === "3") {
       // Current-year earnings are plugged from P&L; skip the COA hold account.
-      if (row.code === "3100-99-0230") continue;
+      if (row.code === LABA_BERJALAN_CODE) continue;
       const amount = row.credit - row.debit;
       if (amount === 0) continue;
       equity.push({ code: row.code, name: row.name, amount });
@@ -171,6 +414,15 @@ export async function getBalanceSheet(year: number, month?: number) {
       code: "PPH",
       name: "PPh Final terutang (computed)",
       amount: pnl.pphFinal,
+      isComputed: true,
+    });
+  }
+
+  if (adjustedPriorYearEarnings !== 0) {
+    equity.push({
+      code: "PYE",
+      name: "Laba tahun lalu belum ditutup (computed)",
+      amount: adjustedPriorYearEarnings,
       isComputed: true,
     });
   }
@@ -189,6 +441,11 @@ export async function getBalanceSheet(year: number, month?: number) {
   const totalEquity = equity.reduce((s, r) => s + r.amount, 0);
   const liabilitiesPlusEquity = totalLiabilities + totalEquity;
   const balanced = Math.abs(totalAssets - liabilitiesPlusEquity) <= 1;
+  const warnings = buildBalanceSheetWarnings(
+    assets,
+    liabilities,
+    adjustedPriorYearEarnings,
+  );
 
   return {
     assets,
@@ -201,6 +458,10 @@ export async function getBalanceSheet(year: number, month?: number) {
       liabilitiesPlusEquity,
     },
     balanced,
+    cumulative: true as const,
+    priorYearEarnings: adjustedPriorYearEarnings,
+    labaBerjalanEquity,
+    warnings,
   };
 }
 
@@ -368,6 +629,14 @@ function buildJournalFilters(input: ListJournalsInput) {
   }
   if (input.month != null) {
     conditions.push(eq(journalEntries.month, input.month));
+  }
+  const dateFrom = parseIsoDate(input.dateFrom);
+  if (dateFrom) {
+    conditions.push(gte(journalEntries.entryDate, dateFrom));
+  }
+  const dateTo = parseIsoDate(input.dateTo);
+  if (dateTo) {
+    conditions.push(lte(journalEntries.entryDate, dateTo));
   }
   if (input.project === "Unassigned" || input.project === "") {
     conditions.push(isNull(journalEntries.projectLabel));
