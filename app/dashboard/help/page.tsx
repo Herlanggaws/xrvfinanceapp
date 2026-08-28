@@ -316,8 +316,9 @@ export default function HelpPage() {
             </ul>
           </li>
           <li>
-            <GuideLink href="/dashboard/ledger">Buku Besar</GuideLink> — mutasi
-            per akun COA: pilih akun, tahun, dan bulan; toggle{" "}
+            <GuideLink href="/dashboard/ledger">Ledger</GuideLink> (Buku Besar)
+            — mutasi per akun COA dari menu atas atau drill-down Trial Balance.
+            Pilih akun, tahun, dan bulan; toggle{" "}
             <strong className="font-medium text-stone-900">Kumulatif</strong>{" "}
             (saldo awal termasuk tahun sebelumnya, seperti Balance Sheet) atau{" "}
             <strong className="font-medium text-stone-900">Periode saja</strong>{" "}

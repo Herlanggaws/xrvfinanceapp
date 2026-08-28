@@ -9,6 +9,7 @@ const nav = [
   { href: "/dashboard/invoices", label: "Invoices" },
   { href: "/dashboard/bank", label: "Bank" },
   { href: "/dashboard/journals", label: "Journals" },
+  { href: "/dashboard/ledger", label: "Ledger" },
   { href: "/dashboard/projects", label: "Projects" },
   { href: "/dashboard/reports", label: "Reports" },
   { href: "/dashboard/export", label: "Export" },
