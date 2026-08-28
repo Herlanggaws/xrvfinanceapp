@@ -1,24 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
-import { createAdminClient as createServerAdminClient } from "@supabase/server/core";
-import {
-  getPublishableKey,
-  getSecretKey,
-  getSupabaseUrl,
-  supabaseServerEnv,
-} from "@/lib/supabase/env";
+import { getSecretKey, getSupabaseUrl } from "@/lib/supabase/env";
 
-/** Prefer @supabase/server admin client; fall back to supabase-js + secret key. */
+/** Service-role client for auth.admin APIs (server + scripts). */
 export function createAdminClient() {
-  try {
-    return createServerAdminClient({ env: supabaseServerEnv() });
-  } catch {
-    const url = getSupabaseUrl();
-    const key = getSecretKey() || getPublishableKey();
-    return createClient(url, key, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
+  const url = getSupabaseUrl();
+  const key = getSecretKey();
+  if (!url || !key) {
+    throw new Error("SUPABASE_URL and SUPABASE_SECRET_KEY are required");
   }
+  return createClient(url, key, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
 }

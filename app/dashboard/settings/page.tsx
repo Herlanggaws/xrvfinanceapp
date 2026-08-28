@@ -67,6 +67,20 @@ export default async function SettingsPage() {
             </Button>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>User management</CardTitle>
+            <CardDescription>
+              Create login accounts for team members (admin only)
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild>
+              <Link href="/dashboard/settings/users">Manage users</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

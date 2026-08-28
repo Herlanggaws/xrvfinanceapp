@@ -63,6 +63,13 @@ export default function HelpPage() {
             dan hubungkan ke akun COA yang sesuai.
           </li>
           <li>
+            (Admin) Kelola akun login tim di{" "}
+            <GuideLink href="/dashboard/settings/users">User management</GuideLink>{" "}
+            (dari Settings). Hanya email yang terdaftar di{" "}
+            <code className="rounded bg-stone-100 px-1">ADMIN_EMAILS</code> yang
+            bisa menambah user baru.
+          </li>
+          <li>
             Tambah pelanggan di{" "}
             <GuideLink href="/dashboard/customers">Customers</GuideLink>.
           </li>

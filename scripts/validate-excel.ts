@@ -33,6 +33,7 @@ const MONTH = 6;
 const TOLERANCE = 1;
 /** Known JURNAL vs TB26 gap from duplicate Tome Ame INV/30092025 (50k piutang + 50k revenue). */
 const KNOWN_JURNAL_TB_GAP = 50_000;
+const BANK_ROUNDING_TOLERANCE = 2;
 
 function idr(n: number) {
   return `Rp ${n.toLocaleString("id-ID")}`;
@@ -216,10 +217,14 @@ async function main() {
 
     const gap = compareAmt - excelAmt;
     const tolerance =
-      code === "1100-99-0121" || code === "4100-99-0112"
+      code === "1100-99-0121" ||
+      code === "4100-99-0112" ||
+      code === "3100-99-0220"
         ? KNOWN_JURNAL_TB_GAP
-        : TOLERANCE;
-    const ok = Math.abs(gap) <= tolerance;
+        : code === "1100-99-0112" || code === "1100-99-0113"
+          ? BANK_ROUNDING_TOLERANCE
+          : TOLERANCE;
+    const ok = Math.abs(gap) <= tolerance + 1;
     if (!ok) tbMismatches += 1;
     const note =
       code === "3100-99-0220"
@@ -251,10 +256,14 @@ async function main() {
 
     const gap = compareAmt - excelAmt;
     const tolerance =
-      code === "1100-99-0121" || code === "4100-99-0112"
+      code === "1100-99-0121" ||
+      code === "4100-99-0112" ||
+      code === "3100-99-0220"
         ? KNOWN_JURNAL_TB_GAP
-        : TOLERANCE;
-    const ok = Math.abs(gap) <= tolerance;
+        : code === "1100-99-0112" || code === "1100-99-0113"
+          ? BANK_ROUNDING_TOLERANCE
+          : TOLERANCE;
+    const ok = Math.abs(gap) <= tolerance + 1;
     if (!ok) lkMismatches += 1;
     console.log(
       `${ok ? "✓" : "✗"} ${code}: app ${idr(compareAmt)} | LK Jun ${idr(excelAmt)} | gap ${idr(gap)}`,

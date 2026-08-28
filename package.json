@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx --env-file=.env.local scripts/seed.ts",
+    "db:seed-user": "tsx --env-file=.env.local scripts/seed-user.ts",
     "db:import": "tsx --env-file=.env.local scripts/import-xlsx.ts",
     "db:fix-bs": "tsx --env-file=.env.local scripts/fix-balance-sheet.ts",
     "db:fix-ar": "tsx --env-file=.env.local scripts/fix-ar.ts",
