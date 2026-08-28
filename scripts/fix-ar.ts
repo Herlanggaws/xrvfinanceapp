@@ -240,12 +240,12 @@ async function loadGlIndex() {
     if (entry.refNumber) {
       const key = refKey(entry.entryDate, entry.refNumber);
       const list = byDateRef.get(key) ?? [];
-      list.push({ id: entry.id, sourceType: entry.sourceType, lines });
+      list.push({ id: entry.id, sourceType: entry.sourceType ?? "", lines });
       byDateRef.set(key, list);
     }
 
     const dateList = byDate.get(entry.entryDate) ?? [];
-    dateList.push({ id: entry.id, sourceType: entry.sourceType, lines });
+    dateList.push({ id: entry.id, sourceType: entry.sourceType ?? "", lines });
     byDate.set(entry.entryDate, dateList);
 
     for (const line of lines) {

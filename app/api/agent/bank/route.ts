@@ -40,8 +40,9 @@ export async function POST(request: Request) {
     };
 
     if (body.action === "categorize") {
-      const category: BankTxnCategory = isBankTxnCategory(body.category ?? "")
-        ? body.category!
+      const rawCategory = body.category ?? "uncategorized";
+      const category: BankTxnCategory = isBankTxnCategory(rawCategory)
+        ? rawCategory
         : "uncategorized";
       const result = await categorizeBankTransaction({
         id: body.id ?? "",
