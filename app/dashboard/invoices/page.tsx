@@ -4,6 +4,7 @@ import { asc, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { customers } from "@/db/schema";
 import {
+  listInvoiceProjectCodes,
   listInvoiceYears,
   listInvoices,
   parseArAgingBucket,
@@ -32,6 +33,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+function parseMonth(value: string | undefined) {
+  if (!value) return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1 && n <= 12 ? Math.trunc(n) : undefined;
+}
+
 export default async function InvoicesPage({
   searchParams,
 }: {
@@ -39,6 +46,9 @@ export default async function InvoicesPage({
     q?: string;
     status?: string;
     year?: string;
+    month?: string;
+    customer?: string;
+    project?: string;
     voided?: string;
     aging?: string;
     page?: string;
@@ -57,21 +67,28 @@ export default async function InvoicesPage({
       : yearParam
         ? Number(yearParam)
         : defaultYear;
+  const month = parseMonth(params.month);
+  const customerId = params.customer?.trim() || undefined;
+  const projectCode = params.project?.trim() || undefined;
   const includeVoided = params.voided === "include";
   const aging = parseArAgingBucket(params.aging);
   const page = Math.max(1, Number(params.page ?? "1") || 1);
 
-  const [customerRows, yearRows, listed] = await Promise.all([
+  const [customerRows, yearRows, projectCodes, listed] = await Promise.all([
     db
       .select({ id: customers.id, name: customers.name })
       .from(customers)
       .where(isNull(customers.deletedAt))
       .orderBy(asc(customers.name)),
     listInvoiceYears(),
+    listInvoiceProjectCodes(),
     listInvoices({
       q,
       paymentStatus: status,
       year: year != null && Number.isFinite(year) ? year : undefined,
+      month,
+      customerId,
+      projectCode,
       includeVoided,
       aging,
       page,
@@ -89,6 +106,9 @@ export default async function InvoicesPage({
     q ||
       status ||
       aging ||
+      month ||
+      customerId ||
+      projectCode ||
       includeVoided ||
       yearParam === "all" ||
       (year != null && year !== defaultYear),
@@ -105,7 +125,12 @@ export default async function InvoicesPage({
       </div>
 
       <Suspense fallback={<FilterSkeleton />}>
-        <InvoicesFilters years={years} defaultYear={defaultYear} />
+        <InvoicesFilters
+          years={years}
+          defaultYear={defaultYear}
+          customers={customerRows}
+          projects={projectCodes}
+        />
       </Suspense>
 
       <Card>

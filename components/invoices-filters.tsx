@@ -12,12 +12,31 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+const MONTHS = [
+  { value: "1", label: "Jan" },
+  { value: "2", label: "Feb" },
+  { value: "3", label: "Mar" },
+  { value: "4", label: "Apr" },
+  { value: "5", label: "May" },
+  { value: "6", label: "Jun" },
+  { value: "7", label: "Jul" },
+  { value: "8", label: "Aug" },
+  { value: "9", label: "Sep" },
+  { value: "10", label: "Oct" },
+  { value: "11", label: "Nov" },
+  { value: "12", label: "Dec" },
+];
+
 export function InvoicesFilters({
   years,
   defaultYear,
+  customers,
+  projects,
 }: {
   years: number[];
   defaultYear: number;
+  customers: { id: string; name: string }[];
+  projects: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -28,9 +47,12 @@ export function InvoicesFilters({
   const yearFromUrl = searchParams.get("year");
   const currentYear =
     yearFromUrl === "all" ? "all" : (yearFromUrl ?? String(defaultYear));
+  const currentMonth = searchParams.get("month") ?? "";
   const currentStatus = searchParams.get("status") ?? "all";
   const currentVoided = searchParams.get("voided") ?? "exclude";
   const currentAging = searchParams.get("aging") ?? "all";
+  const currentCustomer = searchParams.get("customer") ?? "";
+  const currentProject = searchParams.get("project") ?? "";
 
   const [q, setQ] = useState(currentQ);
 
@@ -72,9 +94,9 @@ export function InvoicesFilters({
 
   return (
     <div
-      className={`grid gap-3 md:grid-cols-5 ${isPending ? "opacity-70" : ""}`}
+      className={`grid gap-3 md:grid-cols-3 lg:grid-cols-4 ${isPending ? "opacity-70" : ""}`}
     >
-      <div className="space-y-2 md:col-span-1">
+      <div className="space-y-2">
         <Label htmlFor="invoice-search">Search</Label>
         <Input
           id="invoice-search"
@@ -82,6 +104,27 @@ export function InvoicesFilters({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="invoice-customer">Customer</Label>
+        <Select
+          value={currentCustomer || "__all__"}
+          onValueChange={(value) =>
+            pushParams({ customer: value === "__all__" ? null : value })
+          }
+        >
+          <SelectTrigger id="invoice-customer">
+            <SelectValue placeholder="All customers" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All customers</SelectItem>
+            {customers.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="space-y-2">
         <Label htmlFor="invoice-status">Status</Label>
@@ -137,6 +180,49 @@ export function InvoicesFilters({
             {years.map((y) => (
               <SelectItem key={y} value={String(y)}>
                 {y}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="invoice-month">Month</Label>
+        <Select
+          value={currentMonth || "__all__"}
+          onValueChange={(value) =>
+            pushParams({ month: value === "__all__" ? null : value })
+          }
+        >
+          <SelectTrigger id="invoice-month">
+            <SelectValue placeholder="All months" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All months</SelectItem>
+            {MONTHS.map((m) => (
+              <SelectItem key={m.value} value={m.value}>
+                {m.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="invoice-project">Project</Label>
+        <Select
+          value={currentProject || "__all__"}
+          onValueChange={(value) =>
+            pushParams({ project: value === "__all__" ? null : value })
+          }
+        >
+          <SelectTrigger id="invoice-project">
+            <SelectValue placeholder="All projects" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All projects</SelectItem>
+            <SelectItem value="Unassigned">Unassigned</SelectItem>
+            {projects.map((p) => (
+              <SelectItem key={p} value={p}>
+                {p}
               </SelectItem>
             ))}
           </SelectContent>

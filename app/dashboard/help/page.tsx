@@ -111,7 +111,8 @@ export default function HelpPage() {
           </li>
         </ol>
         <p className="mt-3 text-sm text-stone-500">
-          Filter list: search, status L/BL, tahun, aging, dan tampilkan voided.
+          Filter list: search, customer, status L/BL, aging, tahun, bulan,
+          project, dan tampilkan voided.
         </p>
       </GuideSection>
 

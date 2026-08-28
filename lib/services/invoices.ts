@@ -1,8 +1,11 @@
 import {
   and,
+  asc,
   desc,
   eq,
   ilike,
+  isNotNull,
+  isNull,
   or,
   sql,
   type SQL,
@@ -35,6 +38,9 @@ export type ListInvoicesInput = {
   paymentStatus?: "L" | "BL";
   includeVoided?: boolean;
   year?: number;
+  month?: number;
+  customerId?: string;
+  projectCode?: string;
   aging?: ArAgingBucket;
   page?: number;
   pageSize?: number;
@@ -112,6 +118,16 @@ export async function listInvoiceYears() {
   return rows.map((r) => r.year);
 }
 
+export async function listInvoiceProjectCodes() {
+  const rows = await db
+    .selectDistinct({ code: projects.code })
+    .from(invoices)
+    .innerJoin(projects, eq(invoices.projectId, projects.id))
+    .where(isNotNull(invoices.projectId))
+    .orderBy(asc(projects.code));
+  return rows.map((r) => r.code);
+}
+
 function buildInvoiceFilters(input: ListInvoicesInput): SQL | undefined {
   const conditions: SQL[] = [];
 
@@ -123,6 +139,19 @@ function buildInvoiceFilters(input: ListInvoicesInput): SQL | undefined {
   }
   if (input.year != null) {
     conditions.push(eq(invoices.year, input.year));
+  }
+  if (input.month != null) {
+    conditions.push(eq(invoices.month, input.month));
+  }
+  if (input.customerId) {
+    conditions.push(eq(invoices.customerId, input.customerId));
+  }
+  if (input.projectCode === "Unassigned" || input.projectCode === "") {
+    conditions.push(isNull(invoices.projectId));
+  } else if (input.projectCode) {
+    conditions.push(
+      sql`exists (select 1 from ${projects} where ${projects.id} = ${invoices.projectId} and ${projects.code} = ${input.projectCode})`,
+    );
   }
   if (input.aging) {
     conditions.push(sql`${invoices.amount} > ${invoices.amountPaid}`);
