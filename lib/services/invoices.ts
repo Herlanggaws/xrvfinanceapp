@@ -33,6 +33,16 @@ import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
 
 export type ArAgingBucket = "0-30" | "31-60" | "61-90" | "90+";
 
+export type InvoiceListSort =
+  | "invoice"
+  | "customer"
+  | "period"
+  | "amount"
+  | "paid"
+  | "status";
+
+export type SortDir = "asc" | "desc";
+
 export type ListInvoicesInput = {
   q?: string;
   paymentStatus?: "L" | "BL";
@@ -42,11 +52,70 @@ export type ListInvoicesInput = {
   customerId?: string;
   projectCode?: string;
   aging?: ArAgingBucket;
+  sort?: InvoiceListSort;
+  dir?: SortDir;
   page?: number;
   pageSize?: number;
 };
 
 const AR_AGING_BUCKETS: ArAgingBucket[] = ["0-30", "31-60", "61-90", "90+"];
+
+const INVOICE_LIST_SORTS: InvoiceListSort[] = [
+  "invoice",
+  "customer",
+  "period",
+  "amount",
+  "paid",
+  "status",
+];
+
+export function parseInvoiceListSort(
+  value: string | undefined | null,
+): InvoiceListSort | undefined {
+  if (!value) return undefined;
+  return INVOICE_LIST_SORTS.includes(value as InvoiceListSort)
+    ? (value as InvoiceListSort)
+    : undefined;
+}
+
+export function parseSortDir(
+  value: string | undefined | null,
+): SortDir | undefined {
+  if (value === "asc" || value === "desc") return value;
+  return undefined;
+}
+
+function invoiceListOrderBy(sort?: InvoiceListSort, dir?: SortDir) {
+  const direction = dir ?? "asc";
+  const order = direction === "desc" ? desc : asc;
+  const tieBreak = desc(invoices.createdAt);
+
+  switch (sort) {
+    case "invoice":
+      return [order(invoices.invoiceNumber), tieBreak];
+    case "customer":
+      return [
+        order(
+          sql`(select ${customers.name} from ${customers} where ${customers.id} = ${invoices.customerId})`,
+        ),
+        tieBreak,
+      ];
+    case "period":
+      return [order(invoices.year), order(invoices.month), tieBreak];
+    case "amount":
+      return [order(invoices.amount), tieBreak];
+    case "paid":
+      return [order(invoices.amountPaid), tieBreak];
+    case "status":
+      return [order(invoices.paymentStatus), tieBreak];
+    default:
+      return [
+        desc(invoices.year),
+        desc(invoices.month),
+        desc(invoices.createdAt),
+      ];
+  }
+}
 
 function invoiceAgeDaysSql() {
   return sql`greatest(
@@ -97,11 +166,7 @@ export async function listInvoices(input: ListInvoicesInput = {}) {
   const total = Number(countRow?.count ?? 0);
   const items = await db.query.invoices.findMany({
     where: where ?? undefined,
-    orderBy: [
-      desc(invoices.year),
-      desc(invoices.month),
-      desc(invoices.createdAt),
-    ],
+    orderBy: invoiceListOrderBy(input.sort, input.dir),
     limit: pageSize,
     offset: (page - 1) * pageSize,
     with: { customer: true, project: true },

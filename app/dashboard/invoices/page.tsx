@@ -8,10 +8,13 @@ import {
   listInvoiceYears,
   listInvoices,
   parseArAgingBucket,
+  parseInvoiceListSort,
+  parseSortDir,
 } from "@/lib/services/invoices";
 import { getDefaultYear } from "@/lib/services/settings";
 import { formatIdr } from "@/lib/money";
 import { AddInvoiceDialog } from "@/components/add-invoice-dialog";
+import { InvoiceColumnSort } from "@/components/invoice-column-sort";
 import { InvoicesFilters } from "@/components/invoices-filters";
 import { ListPagination } from "@/components/list-pagination";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +54,8 @@ export default async function InvoicesPage({
     project?: string;
     voided?: string;
     aging?: string;
+    sort?: string;
+    dir?: string;
     page?: string;
   }>;
 }) {
@@ -72,6 +77,8 @@ export default async function InvoicesPage({
   const projectCode = params.project?.trim() || undefined;
   const includeVoided = params.voided === "include";
   const aging = parseArAgingBucket(params.aging);
+  const sort = parseInvoiceListSort(params.sort);
+  const dir = parseSortDir(params.dir);
   const page = Math.max(1, Number(params.page ?? "1") || 1);
 
   const [customerRows, yearRows, projectCodes, listed] = await Promise.all([
@@ -91,6 +98,8 @@ export default async function InvoicesPage({
       projectCode,
       includeVoided,
       aging,
+      sort,
+      dir,
       page,
       pageSize: 25,
     }),
@@ -147,12 +156,37 @@ export default async function InvoicesPage({
             <Table className="min-w-[800px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Invoice</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Period</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Paid</TableHead>
-                  <TableHead>Status</TableHead>
+                  <Suspense
+                    fallback={
+                      <>
+                        <TableHead>Invoice</TableHead>
+                        <TableHead>Customer</TableHead>
+                        <TableHead>Period</TableHead>
+                        <TableHead>Amount</TableHead>
+                        <TableHead>Paid</TableHead>
+                        <TableHead>Status</TableHead>
+                      </>
+                    }
+                  >
+                    <TableHead>
+                      <InvoiceColumnSort column="invoice" label="Invoice" />
+                    </TableHead>
+                    <TableHead>
+                      <InvoiceColumnSort column="customer" label="Customer" />
+                    </TableHead>
+                    <TableHead>
+                      <InvoiceColumnSort column="period" label="Period" />
+                    </TableHead>
+                    <TableHead>
+                      <InvoiceColumnSort column="amount" label="Amount" />
+                    </TableHead>
+                    <TableHead>
+                      <InvoiceColumnSort column="paid" label="Paid" />
+                    </TableHead>
+                    <TableHead>
+                      <InvoiceColumnSort column="status" label="Status" />
+                    </TableHead>
+                  </Suspense>
                   <TableHead />
                 </TableRow>
               </TableHeader>
