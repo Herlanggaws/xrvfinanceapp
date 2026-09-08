@@ -84,7 +84,7 @@ Prioritas relatif terhadap pencegahan masalah yang sudah terjadi.
 | ID | Saran | Catatan | Relasi plan | Status |
 |----|-------|---------|-------------|--------|
 | FS-2026-08-28-09 | Post **PPh Final** sebagai jurnal | Liability nyata di buku | F17 | **Backlog** |
-| FS-2026-08-28-10 | **GL inquiry** per akun | Drill TB → lines | F22 | **Backlog** |
+| FS-2026-08-28-10 | **GL inquiry** per akun | Drill TB → lines | F22 | **Done** (UI); MCP `get_general_ledger` 2026-09-08 |
 | FS-2026-08-28-11 | Budget OPEX fix vs variable | Perencanaan, **bukan** fix accounting core | — | **Deferred** |
 
 ---
@@ -124,3 +124,4 @@ Kode terkait: `lib/services/journals.ts` (BS kumulatif, Laba Berjalan adjustment
 | 2026-08-28 | Cleanup: hapus FB-02–05, 07–08 (superseded reset); status **Done** untuk item selesai; kebijakan tutup periode Excel |
 | 2026-08-28 | Phase 1 **Verified** Jun 2026: 456 jurnal, BS balanced, BTN match rekening koran; FB-13/14 fixed; gap 50k Tome Ame (FB-15) |
 | 2026-09-08 | BTN Jul full; BCA Jul poin 1–4 (interbank/MR/cogs/upah/staff_loan/Vijay/gaji Herlangga potong piutang); FB/FS piutang non-staff + payroll |
+| 2026-09-08 | MCP 1.1: `get_general_ledger`, `list_accounts`, `get_balance_sheet`, `list_journals` filtered; Hermes skill/SOUL |

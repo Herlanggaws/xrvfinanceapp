@@ -23,12 +23,15 @@ import {
   listBankAccounts,
   listBankTransactions,
 } from "@/lib/services/bank";
+import { listAccounts } from "@/lib/services/accounts";
 import {
   createJournal,
+  getBalanceSheet,
+  getGeneralLedger,
   getProfitAndLoss,
   getProjectPnl,
   getTrialBalance,
-  listRecentJournals,
+  listJournals,
   reverseJournalEntry,
 } from "@/lib/services/journals";
 
@@ -399,18 +402,103 @@ const mcpHandler = createMcpHandler(
     );
 
     server.registerTool(
+      "list_accounts",
+      {
+        title: "List accounts (COA)",
+        description:
+          "Search chart of accounts by code/name. Use before get_general_ledger when the user names an account (e.g. Piutang Karyawan → 1100-99-0131).",
+        inputSchema: z.object({
+          q: z.string().optional(),
+          statementType: z.enum(["BS", "LR"]).optional(),
+          page: z.number().int().positive().optional(),
+          pageSize: z.number().int().positive().max(100).optional(),
+        }),
+      },
+      async (input) => {
+        try {
+          return asText(await listAccounts(input));
+        } catch (error) {
+          return asError(error);
+        }
+      },
+    );
+
+    server.registerTool(
       "list_journals",
       {
         title: "List journals",
-        description: "List recent journal entries with lines.",
+        description:
+          "List journal entries with lines. Filter by year/month, date range, project, or free-text search on memo/ref. Prefer get_general_ledger for balance of one COA.",
         inputSchema: z.object({
-          limit: z.number().int().positive().max(200).optional(),
+          q: z.string().optional(),
+          year: z.number().int().optional(),
+          month: z.number().int().min(1).max(12).optional(),
+          dateFrom: z.string().optional(),
+          dateTo: z.string().optional(),
+          project: z.string().optional(),
+          page: z.number().int().positive().optional(),
+          pageSize: z.number().int().positive().max(100).optional(),
         }),
       },
-      async ({ limit }) => {
+      async (input) => {
+        try {
+          return asText(await listJournals(input));
+        } catch (error) {
+          return asError(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      "get_general_ledger",
+      {
+        title: "Get general ledger (buku besar)",
+        description:
+          "Buku besar per COA: opening, period debit/credit, closing balance, and lines. Use for questions like sisa piutang karyawan (code 1100-99-0131), saldo BTN/BCA, or drill a journal account. mode=cumulative is YTD closing; amounts are IDR integers (Dr+ for assets).",
+        inputSchema: z.object({
+          accountCode: z.string().min(1),
+          year: z.number().int(),
+          month: z.number().int().min(1).max(12).optional(),
+          mode: z.enum(["cumulative", "period"]).optional(),
+          page: z.number().int().positive().optional(),
+          pageSize: z.number().int().positive().max(200).optional(),
+        }),
+      },
+      async ({ accountCode, year, month, mode, page, pageSize }) => {
+        try {
+          return asText(
+            await getGeneralLedger({
+              accountCode,
+              year,
+              month,
+              mode: mode ?? "cumulative",
+              page,
+              pageSize,
+            }),
+          );
+        } catch (error) {
+          return asError(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      "get_balance_sheet",
+      {
+        title: "Get balance sheet",
+        description:
+          "Neraca (balance sheet) for a year, optionally through month. Prefer this for overall A=L+E; use get_general_ledger for one account.",
+        inputSchema: z.object({
+          year: z.number().int(),
+          month: z.number().int().min(1).max(12).optional(),
+        }),
+      },
+      async ({ year, month }) => {
         try {
           return asText({
-            journals: await listRecentJournals(limit ?? 50),
+            year,
+            month: month ?? null,
+            ...(await getBalanceSheet(year, month)),
           });
         } catch (error) {
           return asError(error);
@@ -553,7 +641,7 @@ const mcpHandler = createMcpHandler(
   {
     serverInfo: {
       name: "xerv-finance",
-      version: "1.0.0",
+      version: "1.1.0",
     },
   },
 );
