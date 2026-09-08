@@ -122,7 +122,7 @@ platform_toolsets:
     - mcp-xerv_finance
 ```
 
-Reload MCP / restart the Hermes gateway. You should see finance tools such as `list_invoices`, `create_customer`, `get_dashboard_stats`. On Telegram, confirm the toolset `mcp-xerv_finance` is enabled — tools may appear as `mcp_xerv_finance_list_invoices`.
+Reload MCP / restart the Hermes gateway. You should see finance tools such as `list_invoices`, `create_customer`, `get_dashboard_stats`, `list_journals`, `get_general_ledger`, `list_accounts`, `get_balance_sheet`. On Telegram, confirm the toolset `mcp-xerv_finance` is enabled — tools may appear as `mcp_xerv_finance_list_invoices`. For “sisa piutang karyawan”, Hermes should call `get_general_ledger` with account `1100-99-0131`.
 
 ### 3. Add the Skill
 
