@@ -242,10 +242,10 @@ export default function HelpPage() {
           (CR = terima pinjaman, DB = bayar/cicil);{" "}
           <BadgeInline>interbank</BadgeInline> → pindah kas BCA↔BTN (atau
           Kas↔BCA); categorize di <em>satu</em> sisi mutasi saja supaya tidak
-          dobel; <BadgeInline>interest</BadgeInline> (CR) → pendapatan bunga.{" "}
+          dobel; <BadgeInline>interest</BadgeInline> (CR) → pendapatan bunga;{" "}
+          <BadgeInline>tax</BadgeInline> (DB) → adm bank / PPh bunga.{" "}
           <BadgeInline>transfer</BadgeInline> / <BadgeInline>other</BadgeInline>{" "}
-          / <BadgeInline>tax</BadgeInline> belum auto-jurnal — pakai Journals
-          manual bila perlu.
+          belum auto-jurnal — pakai Journals manual bila perlu.
         </p>
       </GuideSection>
 

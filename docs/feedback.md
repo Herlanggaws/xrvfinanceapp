@@ -2,7 +2,7 @@
 
 Log masalah operasional / data / produk yang ditemukan saat audit, debug, atau review — plus saran fitur yang sebaiknya dibangun. Dokumen ini melengkapi [`IMPROVEMENT-PLAN.md`](./IMPROVEMENT-PLAN.md) (backlog fitur UI/roadmap); **feedback.md** fokus pada **temuan nyata dari buku/data** dan **guardrail** yang mencegah berulang.
 
-**Pembaruan terakhir:** 2026-08-28 (Phase 1 Jun 2026 verified — cleanup feedback)
+**Pembaruan terakhir:** 2026-09-08 (BTN Jul Miliki + gap bank match tanpa PPh)
 
 ---
 
@@ -45,6 +45,10 @@ Setiap agent/dev menemukan masalah atau mengusulkan fitur:
 | FB-2026-08-28-14 | 2026-08-28 | Reports / BS | `getBalanceSheet` skip Laba Berjalan tapi plug PYE penuh — neraca off Rp 17,2jt | A ≠ L+E meski jurnal balance | `getAdjustedPriorYearUnclearedEarnings` (Saldo Berjalan 2025) | **Done** (code) |
 | FB-2026-08-28-15 | 2026-08-28 | Data / Import | Duplikat INV/30092025/XRV Tome Ame (+Rp 50k piutang & penjualan) | TB26 Rp 2,5jt vs buku Rp 2,55jt | Hapus duplikat di file CFO; validasi toleransi 50k sementara | **Open** (data CFO) |
 | FB-2026-08-28-16 | 2026-08-28 | Data / Import | `--apply-close` tidak untuk buku Excel — partial close via Saldo Berjalan | Double-close RE +Rp 17jt | `db:phase1` tanpa fix-bs; lihat kebijakan tutup periode | **Done** |
+| FB-2026-09-08-01 | 2026-09-08 | Bank / Payment | `categorizeBankTransaction` → `recordPayment` **tanpa** `taxWithheld` | Match UI bank ke invoice yang dibayar net PPh → sisa piutang / status tetap BL | Bypass: `recordPayment` + PPh lalu set kategori bank manual (`lib/services/bank.ts`) | **Open** |
+| FB-2026-09-08-02 | 2026-09-08 | Bank | Kategori `tax` tidak punya journal rule | Mutasi pajak bunga tidak masuk GL | Rule `tax` → `7200-99-0112` di `lib/bank-categories.ts` | **Fixed** |
+| FB-2026-09-08-03 | 2026-09-08 | Bank / Loan | Pinjaman ke pihak luar (Vijay) dipaksa ke `staff_loan` → Piutang Karyawan | Campur piutang staff vs non-staff; sulit rekonsiliasi per orang | Butuh COA/kategori **Piutang lain** atau subledger | **Open** |
+| FB-2026-09-08-04 | 2026-09-08 | Bank / Payroll | Tidak ada kategori bank → **Upah Harian** | Gaji Agus/Mirza di-bypass `other` + jurnal manual | Kategori `payroll`/`salary` auto-journal `5100-99-0115` | **Open** |
 
 > **Dihapus (superseded Phase 1 reset):** FB-02 (year-close data), FB-03 (reclass pinjaman), FB-04 (plug BTN Feb), FB-05 (double Dr BTN), FB-07 (BIBIT→KAS), FB-08 (FA capitalize) — patch pada DB lama; buku saat ini dari re-import Excel CFO Jun 2026.
 
@@ -62,6 +66,9 @@ Prioritas relatif terhadap pencegahan masalah yang sudah terjadi.
 | FS-2026-08-28-02 | **Anti double-journal** — blok/warning jika Dr bank sama (date+amount+COA) dari `invoice_payment` + `bank_txn`/excel | FB-06 | — | **Backlog** |
 | FS-2026-08-28-03 | **Year-close UI** — tutup P&L ke Laba Ditahan (ganti script `--apply-close`; skip untuk buku Excel) | FB-16 | — | **Backlog** |
 | FS-2026-08-28-04 | **Toast/error surface** saat auto-journal gagal (payment, bank categorize, invoice issue) | — | F3, U4 | **Backlog** |
+| FS-2026-09-08-01 | **Bank match + PPh** — field `taxWithheld` (atau auto 2%) saat categorize `invoice_payment` | FB-2026-09-08-01 | — | **Backlog** |
+| FS-2026-09-08-02 | **Piutang non-staff / loan register** — COA + kategori terpisah dari Piutang Karyawan | FB-2026-09-08-03 | — | **Backlog** |
+| FS-2026-09-08-03 | **Bank category payroll** → Upah Harian (+ opsi potong piutang tanpa mutasi kas) | FB-2026-09-08-04 | — | **Backlog** |
 
 ### P1 — ops lebih rapi
 
@@ -116,3 +123,4 @@ Kode terkait: `lib/services/journals.ts` (BS kumulatif, Laba Berjalan adjustment
 |---------|-----------|
 | 2026-08-28 | Cleanup: hapus FB-02–05, 07–08 (superseded reset); status **Done** untuk item selesai; kebijakan tutup periode Excel |
 | 2026-08-28 | Phase 1 **Verified** Jun 2026: 456 jurnal, BS balanced, BTN match rekening koran; FB-13/14 fixed; gap 50k Tome Ame (FB-15) |
+| 2026-09-08 | BTN Jul full; BCA Jul poin 1–4 (interbank/MR/cogs/upah/staff_loan/Vijay/gaji Herlangga potong piutang); FB/FS piutang non-staff + payroll |

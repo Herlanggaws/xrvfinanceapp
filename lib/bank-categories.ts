@@ -71,6 +71,11 @@ const JOURNAL_BY_CATEGORY: Partial<
     sides: ["CR"],
     memo: "Bank interest",
   },
+  tax: {
+    counterpartCode: "7200-99-0112",
+    sides: ["DB"],
+    memo: "Bank tax / PPh bunga",
+  },
   interbank: {
     interbank: true,
     sides: ["DB", "CR"],
