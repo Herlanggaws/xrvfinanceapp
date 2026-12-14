@@ -38,6 +38,7 @@ type BankTxnRowProps = {
     proposedCategory?: string | null;
     proposedInvoiceId?: string | null;
     proposedReason?: string | null;
+    proposedTaxWithheld?: number | null;
     bankAccount?: { name: string } | null;
     matchedInvoice?: {
       id: string;
@@ -57,7 +58,11 @@ export function BankTxnRow({ txn, openInvoices }: BankTxnRowProps) {
   const [matchedInvoiceId, setMatchedInvoiceId] = useState(
     txn.matchedInvoiceId ?? (hasPendingProposal ? txn.proposedInvoiceId : null) ?? "",
   );
-  const [taxWithheld, setTaxWithheld] = useState("");
+  const [taxWithheld, setTaxWithheld] = useState(
+    hasPendingProposal && txn.proposedTaxWithheld
+      ? String(txn.proposedTaxWithheld)
+      : "",
+  );
 
   const isNewInvoiceMatch =
     category === "invoice_payment" &&

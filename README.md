@@ -87,7 +87,7 @@ Imports COA, Detail (customers/invoices/payments), and JURNAL vouchers. Prints v
 
 ## Claude agent API
 
-Claude talks to this app through a Bearer-authenticated HTTP API and a remote MCP server. It never receives `DATABASE_URL` or Supabase secrets—only `AGENT_API_KEY`. Writes made through these routes are recorded under `CLAUDE_ACTOR_ID` (`lib/system-actor.ts`).
+Claude talks to this app through a Bearer-authenticated remote MCP server (`xerv-finance` v2). It never receives `DATABASE_URL` or Supabase secrets, only `AGENT_API_KEY`. Claude can read reports and **propose** changes; it cannot post journals. Every proposal is approved by a user at `/dashboard/review`. Writes are recorded under `CLAUDE_ACTOR_ID` (`lib/system-actor.ts`) and respect `app_settings.locked_through`.
 
 ### 1. Generate and set the key
 
@@ -100,26 +100,34 @@ Put the value in:
 - `.env.local` as `AGENT_API_KEY=...`
 - Vercel → Project → Settings → Environment Variables → `AGENT_API_KEY` (Secret, all environments)
 
-Redeploy Vercel after adding the env var. Without the key, every agent endpoint returns 500; a wrong key returns 401.
+Redeploy Vercel after adding the env var. Without the key the endpoint returns 500; a wrong key returns 401.
 
-### 2. Endpoints
+### 2. Endpoint and tools
 
-All requests need `Authorization: Bearer $AGENT_API_KEY`.
+`/api/mcp` (streamable HTTP) with `Authorization: Bearer $AGENT_API_KEY`. The old `/api/agent/*` REST routes were removed.
 
-- `/api/mcp` — MCP server (streamable HTTP)
-- `/api/agent/customers`
-- `/api/agent/invoices`, `/api/agent/invoices/[id]`
-- `/api/agent/bank`
-- `/api/agent/journals`
-- `/api/agent/reports`, `/api/agent/reports/dashboard`
-- `/api/agent/export/invoices`
+- Read: `get_summary`, `get_trial_balance`, `get_profit_and_loss`, `get_balance_sheet`, `get_ar_aging`, `get_cashflow`, `get_general_ledger`, `search_transactions`, `list_invoices`, `get_context`
+- Write (proposals only): `import_statement`, `list_unmatched`, `propose_categorizations`, `propose_journal`, `propose_rule`, `list_proposals`
+
+Apply `db/migrations/2026-12-14-review-proposals.sql` before deploying (adds `journal_proposals` and the `bank_rules.status` column).
 
 ### 3. Smoke test
 
 ```bash
-curl -H "Authorization: Bearer $AGENT_API_KEY" \
-  https://xrvfinanceapp.vercel.app/api/agent/reports/dashboard
+curl -X POST https://xrvfinanceapp.vercel.app/api/mcp \
+  -H "Authorization: Bearer $AGENT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
+
+### 4. Check a statement file offline
+
+```bash
+npm run stmt:dryrun -- path/to/statement.csv path/to/statement.xlsx
+```
+
+Prints only format, row count, totals, opening/closing, balance check and parse error count per file. No descriptions, no database.
 
 ## Security notes
 

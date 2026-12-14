@@ -12,8 +12,9 @@ const sections = [
   { id: "invoice", label: "2. Buat invoice" },
   { id: "payment", label: "3. Terima pembayaran" },
   { id: "bank", label: "4. Bank reconcile" },
-  { id: "journals", label: "5. Jurnal" },
-  { id: "reports", label: "6. Laporan & export" },
+  { id: "review", label: "5. Review usulan" },
+  { id: "journals", label: "6. Jurnal" },
+  { id: "reports", label: "7. Laporan & export" },
 ] as const;
 
 export default function HelpPage() {
@@ -203,7 +204,9 @@ export default function HelpPage() {
             <BadgeInline>regex</BadgeInline>, rekening, side, rentang amount,
             kategori, priority) atau{" "}
             <strong className="font-medium text-stone-900">Deactivate</strong>{" "}
-            rule yang salah. Kolom Hits = berapa kali rule cocok. Rule dengan{" "}
+            rule yang salah. Halaman ini hanya menampilkan rule aktif; usulan
+            rule baru (dari Claude) menunggu di{" "}
+            <GuideLink href="/dashboard/review">Review</GuideLink>. Kolom Hits = berapa kali rule cocok. Rule dengan{" "}
             <strong className="font-medium text-stone-900">Auto post</strong>{" "}
             baru langsung memposting jurnal setelah disetujui minimal 3x (Save
             manual ke kategori yang sama dengan usulan dihitung 1 approval);
@@ -308,8 +311,67 @@ export default function HelpPage() {
       </GuideSection>
 
       <GuideSection
+        id="review"
+        title="5. Review usulan"
+        description="Claude dan bank rules hanya mengusulkan. Tidak ada yang masuk buku sebelum kamu menyetujuinya di sini."
+      >
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
+          <li>
+            Buka <GuideLink href="/dashboard/review">Review</GuideLink>. Badge
+            angka di menu = jumlah usulan yang menunggu. Isinya tiga daftar:{" "}
+            <strong className="font-medium text-stone-900">
+              Bank categorizations
+            </strong>{" "}
+            (usulan kategori untuk mutasi uncategorized),{" "}
+            <strong className="font-medium text-stone-900">Journals</strong>{" "}
+            (usulan jurnal non-bank), dan{" "}
+            <strong className="font-medium text-stone-900">Bank rules</strong>{" "}
+            (usulan rule baru).
+          </li>
+          <li>
+            <strong className="font-medium text-stone-900">Approve</strong> —
+            kategorisasi diposting lewat jalur yang sama dengan Save di Bank
+            (dicatat atas nama kamu, PPh withheld ikut), lalu hitungan approval
+            rule yang cocok bertambah. Usulan jurnal diposting sebagai jurnal
+            manual yang balance. Usulan rule menjadi aktif (tetap tanpa auto
+            post sampai disetujui 3x lewat alur biasa).
+          </li>
+          <li>
+            <strong className="font-medium text-stone-900">Edit</strong> — ubah
+            kategori, invoice, PPh withheld (bank), baris jurnal, atau pola rule
+            sebelum menyetujui. Usulan tetap berstatus menunggu setelah diedit.
+          </li>
+          <li>
+            <strong className="font-medium text-stone-900">Reject</strong> —
+            isi alasan; usulan dihapus dari antrean dan alasannya tersimpan agar
+            tidak diusulkan ulang. Mutasi bank yang ditolak kembali ke Queue
+            sebagai <BadgeInline>uncategorized</BadgeInline>.
+          </li>
+          <li>
+            <strong className="font-medium text-stone-900">Approve all</strong>{" "}
+            menyetujui semua usulan sekaligus (rule, jurnal, lalu bank). Item
+            yang gagal (mis. periode terkunci, invoice belum dipilih) tetap
+            menunggu dan alasannya ditampilkan.
+          </li>
+          <li>
+            Usulan pada tanggal yang sudah masuk{" "}
+            <em>Period locked through</em> ditolak sistem. Usulan{" "}
+            <BadgeInline>invoice_payment</BadgeInline> perlu invoice dipilih
+            lewat Edit bila belum terisi.
+          </li>
+          <li>
+            Claude terhubung lewat MCP <code>/api/mcp</code> (Bearer{" "}
+            <code>AGENT_API_KEY</code>): ia bisa membaca laporan, mengimpor
+            mutasi (BCA CSV / BTN XLSX; duplikat di-skip, ada cek saldo awal +
+            kredit − debit = saldo akhir), dan mengusulkan kategori, jurnal,
+            atau rule. Ia tidak bisa menyetujui atau memposting jurnal.
+          </li>
+        </ol>
+      </GuideSection>
+
+      <GuideSection
         id="journals"
-        title="5. Jurnal"
+        title="6. Jurnal"
         description="Buku besar double-entry. Banyak jurnal dibuat otomatis; manual untuk koreksi."
       >
         <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">
@@ -353,7 +415,7 @@ export default function HelpPage() {
 
       <GuideSection
         id="reports"
-        title="6. Laporan & export"
+        title="7. Laporan & export"
         description="Pakai setelah transaksi bulan/tahun sudah masuk."
       >
         <ol className="list-decimal space-y-2 pl-5 text-sm text-stone-700">

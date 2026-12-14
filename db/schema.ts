@@ -10,10 +10,16 @@ import {
   uuid,
   varchar,
   index,
+  jsonb,
   uniqueIndex,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+import {
+  BANK_RULE_STATUSES,
+  PROPOSAL_STATUSES,
+  type JournalProposalLine,
+} from "../lib/proposals";
 
 export const statementTypeEnum = pgEnum("statement_type", ["BS", "LR"]);
 export const invoiceOrderStatusEnum = pgEnum("invoice_order_status", [
@@ -217,6 +223,11 @@ export const bankRules = pgTable(
     autoPost: boolean("auto_post").default(false).notNull(),
     approvedCount: integer("approved_count").default(0).notNull(),
     hitCount: integer("hit_count").default(0).notNull(),
+    status: text("status", { enum: BANK_RULE_STATUSES })
+      .default("active")
+      .notNull(),
+    proposalReason: text("proposal_reason"),
+    rejectReason: text("reject_reason"),
     createdBy: uuid("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -248,6 +259,10 @@ export const bankTransactions = pgTable(
     proposedBy: uuid("proposed_by"),
     proposedReason: text("proposed_reason"),
     proposedRuleId: uuid("proposed_rule_id").references(() => bankRules.id),
+    proposedTaxWithheld: bigint("proposed_tax_withheld", { mode: "number" }),
+    rejectedCategory: bankTxnCategoryEnum("rejected_category"),
+    rejectReason: text("reject_reason"),
+    rejectedAt: timestamp("rejected_at", { withTimezone: true }),
     externalKey: text("external_key"),
     rawPayload: text("raw_payload"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -303,6 +318,33 @@ export const journalLines = pgTable(
     lineNo: integer("line_no").default(1).notNull(),
   },
   (t) => [index("journal_lines_entry_idx").on(t.journalEntryId)],
+);
+
+export const journalProposals = pgTable(
+  "journal_proposals",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    entryDate: date("entry_date").notNull(),
+    refNumber: text("ref_number"),
+    memo: text("memo"),
+    projectCode: text("project_code"),
+    lines: jsonb("lines").$type<JournalProposalLine[]>().notNull(),
+    reason: text("reason").notNull(),
+    status: text("status", { enum: PROPOSAL_STATUSES })
+      .default("pending")
+      .notNull(),
+    proposedBy: uuid("proposed_by"),
+    rejectReason: text("reject_reason"),
+    resolvedBy: uuid("resolved_by"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    journalEntryId: uuid("journal_entry_id").references(
+      () => journalEntries.id,
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [index("journal_proposals_status_idx").on(t.status, t.createdAt)],
 );
 
 export const bankAccountsRelations = relations(bankAccounts, ({ many }) => ({

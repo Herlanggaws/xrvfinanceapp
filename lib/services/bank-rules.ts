@@ -29,6 +29,13 @@ type BankTransaction = typeof bankTransactions.$inferSelect;
 
 type RuleMatch = { txn: BankTransaction; rule: BankRule };
 
+export type ApplyBankRulesOptions = {
+  /** Who is credited with the proposals; defaults to the system actor. */
+  proposedBy?: string;
+  /** Callers that must never post journals (the agent API) pass false. */
+  allowAutoPost?: boolean;
+};
+
 export type ApplyBankRulesResult = {
   proposed: number;
   autoPosted: number;
@@ -45,6 +52,7 @@ export async function listBankRules() {
     .from(bankRules)
     .leftJoin(bankAccounts, eq(bankRules.bankAccountId, bankAccounts.id))
     .leftJoin(customers, eq(bankRules.matchedCustomerId, customers.id))
+    .where(eq(bankRules.status, "active"))
     .orderBy(
       desc(bankRules.active),
       desc(bankRules.priority),
@@ -171,7 +179,7 @@ async function listActiveRulesByPriority(): Promise<BankRule[]> {
   return db
     .select()
     .from(bankRules)
-    .where(eq(bankRules.active, true))
+    .where(and(eq(bankRules.active, true), eq(bankRules.status, "active")))
     .orderBy(desc(bankRules.priority), asc(bankRules.createdAt), asc(bankRules.id));
 }
 
@@ -237,7 +245,7 @@ function proposalReason(rule: BankRule): string {
   return `rule "${rule.pattern}"`.slice(0, 160);
 }
 
-async function saveProposals(matches: RuleMatch[]) {
+async function saveProposals(matches: RuleMatch[], proposedBy: string) {
   await db.transaction(async (tx) => {
     for (const match of matches) {
       await tx
@@ -245,7 +253,7 @@ async function saveProposals(matches: RuleMatch[]) {
         .set({
           proposedCategory: match.rule.category,
           proposedInvoiceId: await resolveProposedInvoiceId(tx, match),
-          proposedBy: SYSTEM_ACTOR_ID,
+          proposedBy,
           proposedReason: proposalReason(match.rule),
           proposedRuleId: match.rule.id,
         })
@@ -315,6 +323,7 @@ async function autoPostMatches(matches: RuleMatch[]) {
  */
 export async function applyBankRules(
   newIds: string[],
+  options: ApplyBankRulesOptions = {},
 ): Promise<ApplyBankRulesResult> {
   const noMatches = { proposed: 0, autoPosted: 0, autoPostFailures: [] };
   if (newIds.length === 0) return noMatches;
@@ -335,8 +344,11 @@ export async function applyBankRules(
   const matches = matchTransactionsToRules(rules, txns);
   if (matches.length === 0) return noMatches;
 
-  await saveProposals(matches);
-  const autoPostResult = await autoPostMatches(matches);
+  await saveProposals(matches, options.proposedBy ?? SYSTEM_ACTOR_ID);
+  const autoPostResult =
+    options.allowAutoPost === false
+      ? { autoPosted: 0, autoPostFailures: [] }
+      : await autoPostMatches(matches);
   return { proposed: matches.length, ...autoPostResult };
 }
 

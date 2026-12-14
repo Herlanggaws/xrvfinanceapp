@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "stmt:dryrun": "tsx scripts/parse-statement-dryrun.ts",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx --env-file=.env.local scripts/seed.ts",
     "db:seed-user": "tsx --env-file=.env.local scripts/seed-user.ts",

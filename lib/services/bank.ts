@@ -108,7 +108,9 @@ export async function findCategorizedWithoutJournal(): Promise<
   );
 }
 
-function bankCoaCode(bank: typeof bankAccounts.$inferSelect | undefined) {
+export function bankCoaCode(
+  bank: Pick<typeof bankAccounts.$inferSelect, "code"> | undefined,
+) {
   if (bank?.code === "BTN") return "1100-99-0112";
   if (bank?.code === "KAS") return "1100-99-0111";
   return "1100-99-0113";

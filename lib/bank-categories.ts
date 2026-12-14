@@ -113,3 +113,16 @@ export function bankCategoryJournalRule(
 export function isBankTxnCategory(value: string): value is BankTxnCategory {
   return (BANK_TXN_CATEGORIES as readonly string[]).includes(value);
 }
+
+/** COA accounts that mirror bank/cash balances; only bank rows and invoice payments may touch them. */
+export const BANK_COA_CODES = [
+  "1100-99-0111",
+  "1100-99-0112",
+  "1100-99-0113",
+] as const;
+
+export function isAssignableBankCategory(
+  value: string,
+): value is Exclude<BankTxnCategory, "uncategorized"> {
+  return isBankTxnCategory(value) && value !== "uncategorized";
+}

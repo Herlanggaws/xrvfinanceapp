@@ -5,6 +5,7 @@ import {
   DashboardNavDesktop,
   DashboardNavMobile,
 } from "@/components/dashboard-nav";
+import { countPendingReview } from "@/lib/services/review";
 import { Toaster } from "sonner";
 
 export default async function DashboardLayout({
@@ -13,6 +14,7 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
+  const pendingReviewCount = await countPendingReview();
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
@@ -22,7 +24,7 @@ export default async function DashboardLayout({
             <Link href="/dashboard" className="font-semibold tracking-tight">
               XERV Finance
             </Link>
-            <DashboardNavDesktop />
+            <DashboardNavDesktop pendingReviewCount={pendingReviewCount} />
           </div>
           <div className="flex items-center gap-3 text-sm">
             <span className="hidden text-stone-500 sm:inline">
@@ -35,7 +37,7 @@ export default async function DashboardLayout({
             </form>
           </div>
         </div>
-        <DashboardNavMobile />
+        <DashboardNavMobile pendingReviewCount={pendingReviewCount} />
       </header>
       <main className="mx-auto max-w-7xl px-4 py-8">{children}</main>
       <Toaster richColors position="top-right" />
