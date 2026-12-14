@@ -26,7 +26,7 @@ import {
   type DbTransaction,
 } from "@/lib/journals";
 import { toRupiah } from "@/lib/money";
-import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "@/lib/system-actor";
 import { getSettings } from "@/lib/services/settings";
 
 const LABA_BERJALAN_CODE = "3100-99-0230";
@@ -124,7 +124,7 @@ export async function createJournal(input: {
     memo: input.memo?.trim() || null,
     projectLabel: input.projectLabel?.trim() || null,
     sourceType: "manual",
-    createdBy: input.createdBy ?? HERMES_ACTOR_ID,
+    createdBy: input.createdBy ?? SYSTEM_ACTOR_ID,
     lines,
   });
 }

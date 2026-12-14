@@ -13,7 +13,7 @@ import {
   isJournalAlreadyReversed,
   reverseJournalEntry,
 } from "@/lib/services/journals";
-import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "@/lib/system-actor";
 import {
   bankCategoryJournalRule,
   interbankCounterpartCode,
@@ -457,7 +457,7 @@ export async function categorizeBankTransaction(input: {
 }): Promise<{ ok: true; warning?: string }> {
   if (!input.id) throw new Error("Transaction id is required");
 
-  const actorId = input.actorId || HERMES_ACTOR_ID;
+  const actorId = input.actorId || SYSTEM_ACTOR_ID;
   const txn = await db.query.bankTransactions.findFirst({
     where: eq(bankTransactions.id, input.id),
   });

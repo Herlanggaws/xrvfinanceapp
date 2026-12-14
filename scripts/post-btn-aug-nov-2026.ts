@@ -16,7 +16,7 @@ import {
   customers,
   invoices,
 } from "../db/schema";
-import { HERMES_ACTOR_ID } from "../lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "../lib/system-actor";
 import type { BankTxnCategory } from "../lib/bank-categories";
 import { createBalancedJournal } from "../lib/journals";
 import { toRupiah } from "../lib/money";
@@ -171,7 +171,7 @@ type MatchRule = {
 };
 
 function rules(): MatchRule[] {
-  return [
+  return ([
     // August
     {
       date: "2026-08-01",
@@ -778,7 +778,7 @@ function rules(): MatchRule[] {
       includes: ["Adm"],
       plan: { kind: "category", category: "fee" },
     },
-  ].map((r) => ({
+  ] as MatchRule[]).map((r): MatchRule => ({
     ...r,
     // fix typo guard if any slipped in
     date: r.date.replace("2026 and 08-31", "2026-08-31"),
@@ -967,7 +967,7 @@ async function ensureInvoice(spec: InvoiceSpec) {
     notes: spec.notes,
     projectCode: spec.projectCode,
     orderStatus: "REPEAT",
-    createdBy: HERMES_ACTOR_ID,
+    createdBy: SYSTEM_ACTOR_ID,
   });
 }
 
@@ -992,7 +992,7 @@ async function fixJulTaxJournal() {
     where source_type = 'bank_txn' and source_id = ${taxTxn.id}
     limit 1
   `);
-  if ((journals as { id: string }[]).length > 0) {
+  if ((journals as unknown as { id: string }[]).length > 0) {
     console.log("Jul 31 tax journal already exists");
     return;
   }
@@ -1011,7 +1011,7 @@ async function fixJulTaxJournal() {
     memo: "Bank tax / PPh bunga",
     sourceType: "bank_txn",
     sourceId: taxTxn.id,
-    createdBy: HERMES_ACTOR_ID,
+    createdBy: SYSTEM_ACTOR_ID,
     lines: [
       { accountCode: "7200-99-0112", debit: 904, credit: 0 },
       { accountCode: "1100-99-0112", debit: 0, credit: 904 },
@@ -1029,7 +1029,7 @@ async function btnBookBalance(asOf: string) {
     where a.code = '1100-99-0112'
       and je.entry_date <= ${asOf}
   `);
-  return Number((rows as { balance: string }[])[0]?.balance ?? 0);
+  return Number((rows as unknown as { balance: string }[])[0]?.balance ?? 0);
 }
 
 async function main() {
@@ -1208,7 +1208,7 @@ async function main() {
           where source_type = 'bank_txn' and source_id = ${txn.id}
           limit 1
         `);
-        if ((journals as { id: string }[]).length === 0) {
+        if ((journals as unknown as { id: string }[]).length === 0) {
           await db
             .update(bankTransactions)
             .set({ category: "uncategorized" })
@@ -1216,7 +1216,7 @@ async function main() {
           await categorizeBankTransaction({
             id: txn.id,
             category: plan.category,
-            actorId: HERMES_ACTOR_ID,
+            actorId: SYSTEM_ACTOR_ID,
           });
           console.log(
             `  re-posted ${plan.category} ${p.row.txnDate} ${idr(p.row.amount)}`,
@@ -1227,7 +1227,7 @@ async function main() {
       const result = await categorizeBankTransaction({
         id: txn.id,
         category: plan.category,
-        actorId: HERMES_ACTOR_ID,
+        actorId: SYSTEM_ACTOR_ID,
       });
       if (result.warning) console.warn("   warning:", result.warning);
       console.log(
@@ -1248,14 +1248,14 @@ async function main() {
       bankAccountId: btn.id,
       bankTransactionId: txn.id,
       notes: `BTN match ${plan.invoiceNumber}`,
-      createdBy: HERMES_ACTOR_ID,
+      createdBy: SYSTEM_ACTOR_ID,
     });
 
     await categorizeBankTransaction({
       id: txn.id,
       category: "invoice_payment",
       matchedInvoiceId: inv.id,
-      actorId: HERMES_ACTOR_ID,
+      actorId: SYSTEM_ACTOR_ID,
     });
 
     console.log(

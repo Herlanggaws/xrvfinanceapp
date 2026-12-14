@@ -1,5 +1,5 @@
-import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
-import { jsonOk, withHermesAuth } from "@/lib/agent/http";
+import { CLAUDE_ACTOR_ID } from "@/lib/system-actor";
+import { jsonOk, withAgentAuth } from "@/lib/agent/http";
 import {
   createInvoice,
   deletePayment,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/services/invoices";
 
 export async function GET(request: Request) {
-  return withHermesAuth(request, async () => {
+  return withAgentAuth(request, async () => {
     const { searchParams } = new URL(request.url);
     const limit = Number(searchParams.get("limit") ?? 100);
     const pageSize = Number.isFinite(limit) && limit > 0 ? limit : 100;
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return withHermesAuth(request, async () => {
+  return withAgentAuth(request, async () => {
     const body = (await request.json()) as {
       action?: string;
       invoiceNumber?: string;
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
         paidAt: body.paidAt ?? "",
         bankAccountId: body.bankAccountId,
         notes: body.notes,
-        createdBy: HERMES_ACTOR_ID,
+        createdBy: CLAUDE_ACTOR_ID,
       });
       return jsonOk({ invoice });
     }
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     if (body.action === "delete_payment") {
       const invoice = await deletePayment(
         body.paymentId ?? "",
-        HERMES_ACTOR_ID,
+        CLAUDE_ACTOR_ID,
       );
       return jsonOk({ invoice });
     }
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     if (body.action === "void") {
       const invoice = await voidInvoice(
         body.invoiceId ?? "",
-        HERMES_ACTOR_ID,
+        CLAUDE_ACTOR_ID,
       );
       return jsonOk({ invoice });
     }
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
           orderStatus: body.orderStatus,
           projectCode: body.projectCode,
         },
-        HERMES_ACTOR_ID,
+        CLAUDE_ACTOR_ID,
       );
       return jsonOk({ invoice });
     }
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
       notes: body.notes,
       completedAt: body.completedAt,
       projectCode: body.projectCode,
-      createdBy: HERMES_ACTOR_ID,
+      createdBy: CLAUDE_ACTOR_ID,
     });
     return jsonOk({ invoice }, 201);
   });

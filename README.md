@@ -27,7 +27,7 @@ Required variables:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (same as publishable key, for browser/`@supabase/ssr`)
 - `DATABASE_URL` (pooler)
 - `DIRECT_URL` (direct DB, for migrations)
-- `HERMES_API_KEY` (Bearer token for agent API + MCP; generate with `openssl rand -hex 32`)
+- `AGENT_API_KEY` (Bearer token for agent API + MCP; generate with `openssl rand -hex 32`)
 
 2. Install and push schema:
 
@@ -83,9 +83,9 @@ Imports COA, Detail (customers/invoices/payments), and JURNAL vouchers. Prints v
 - `/dashboard/reports` — TB, P&L, project P&L
 - `/dashboard/export` — invoices CSV
 
-## Hermes Agent (MCP)
+## Claude agent API
 
-Hermes connects over a remote MCP server on this app. It never receives `DATABASE_URL` or Supabase secrets—only `HERMES_API_KEY`.
+Claude talks to this app through a Bearer-authenticated HTTP API and a remote MCP server. It never receives `DATABASE_URL` or Supabase secrets—only `AGENT_API_KEY`. Writes made through these routes are recorded under `CLAUDE_ACTOR_ID` (`lib/system-actor.ts`).
 
 ### 1. Generate and set the key
 
@@ -95,50 +95,32 @@ openssl rand -hex 32
 
 Put the value in:
 
-- `.env.local` as `HERMES_API_KEY=...`
-- Vercel → Project → Settings → Environment Variables → `HERMES_API_KEY` (Secret, all environments)
+- `.env.local` as `AGENT_API_KEY=...`
+- Vercel → Project → Settings → Environment Variables → `AGENT_API_KEY` (Secret, all environments)
 
-Redeploy Vercel after adding the env var.
+Redeploy Vercel after adding the env var. Without the key, every agent endpoint returns 500; a wrong key returns 401.
 
-### 2. Register MCP in Hermes
+### 2. Endpoints
 
-In Hermes **MCP** / `~/.hermes/config.yaml`:
+All requests need `Authorization: Bearer $AGENT_API_KEY`.
 
-```yaml
-mcp_servers:
-  xerv_finance:
-    url: "https://YOUR_VERCEL_APP.vercel.app/api/mcp"
-    headers:
-      Authorization: "Bearer YOUR_HERMES_API_KEY"
-    enabled: true
-    timeout: 180
+- `/api/mcp` — MCP server (streamable HTTP)
+- `/api/agent/customers`
+- `/api/agent/invoices`, `/api/agent/invoices/[id]`
+- `/api/agent/bank`
+- `/api/agent/journals`
+- `/api/agent/reports`, `/api/agent/reports/dashboard`
+- `/api/agent/export/invoices`
 
-# Required when platform_toolsets uses an allowlist (e.g. Telegram only has
-# hermes-telegram). Without this, the model invents REST URLs under /api/mcp/*
-# instead of calling MCP tools.
-platform_toolsets:
-  telegram:
-    - hermes-telegram
-    - mcp-xerv_finance
-```
-
-Reload MCP / restart the Hermes gateway. You should see finance tools such as `list_invoices`, `create_customer`, `get_dashboard_stats`, `list_journals`, `get_general_ledger`, `list_accounts`, `get_balance_sheet`. On Telegram, confirm the toolset `mcp-xerv_finance` is enabled — tools may appear as `mcp_xerv_finance_list_invoices`. For “sisa piutang karyawan”, Hermes should call `get_general_ledger` with account `1100-99-0131`.
-
-### 3. Add the Skill
-
-Copy [`hermes/skills/xerv-finance.md`](hermes/skills/xerv-finance.md) into Hermes **Skills** so the agent always uses MCP for money operations.
-
-### 4. Smoke test
+### 3. Smoke test
 
 ```bash
-curl -H "Authorization: Bearer $HERMES_API_KEY" \
+curl -H "Authorization: Bearer $AGENT_API_KEY" \
   https://YOUR_VERCEL_APP.vercel.app/api/agent/reports/dashboard
 ```
-
-Also available: `/api/agent/customers`, `/api/agent/invoices`, `/api/agent/bank`, `/api/agent/journals`, `/api/agent/reports`, `/api/agent/export/invoices`.
 
 ## Security notes
 
 - Never commit `.env.local` or service role keys.
 - Rotate keys if they were shared outside a secure channel.
-- Do not put `HERMES_API_KEY` in `NEXT_PUBLIC_*` variables.
+- Do not put `AGENT_API_KEY` in `NEXT_PUBLIC_*` variables.

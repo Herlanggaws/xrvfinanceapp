@@ -1,6 +1,7 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
-import { requireHermesAuth, HERMES_ACTOR_ID } from "@/lib/agent/auth";
+import { requireAgentAuth } from "@/lib/agent/auth";
+import { CLAUDE_ACTOR_ID } from "@/lib/system-actor";
 import {
   createCustomer,
   listCustomers,
@@ -214,7 +215,7 @@ const mcpHandler = createMcpHandler(
           return asText({
             invoice: await createInvoice({
               ...input,
-              createdBy: HERMES_ACTOR_ID,
+              createdBy: CLAUDE_ACTOR_ID,
             }),
           });
         } catch (error) {
@@ -236,7 +237,7 @@ const mcpHandler = createMcpHandler(
       async ({ invoiceId }) => {
         try {
           return asText({
-            invoice: await voidInvoice(invoiceId, HERMES_ACTOR_ID),
+            invoice: await voidInvoice(invoiceId, CLAUDE_ACTOR_ID),
           });
         } catch (error) {
           return asError(error);
@@ -266,7 +267,7 @@ const mcpHandler = createMcpHandler(
       async ({ invoiceId, ...input }) => {
         try {
           return asText({
-            invoice: await updateInvoice(invoiceId, input, HERMES_ACTOR_ID),
+            invoice: await updateInvoice(invoiceId, input, CLAUDE_ACTOR_ID),
           });
         } catch (error) {
           return asError(error);
@@ -287,7 +288,7 @@ const mcpHandler = createMcpHandler(
       async ({ paymentId }) => {
         try {
           return asText({
-            invoice: await deletePayment(paymentId, HERMES_ACTOR_ID),
+            invoice: await deletePayment(paymentId, CLAUDE_ACTOR_ID),
           });
         } catch (error) {
           return asError(error);
@@ -315,7 +316,7 @@ const mcpHandler = createMcpHandler(
           return asText({
             invoice: await recordPayment({
               ...input,
-              createdBy: HERMES_ACTOR_ID,
+              createdBy: CLAUDE_ACTOR_ID,
             }),
           });
         } catch (error) {
@@ -533,7 +534,7 @@ const mcpHandler = createMcpHandler(
           return asText({
             journal: await createJournal({
               ...input,
-              createdBy: HERMES_ACTOR_ID,
+              createdBy: CLAUDE_ACTOR_ID,
             }),
           });
         } catch (error) {
@@ -555,7 +556,7 @@ const mcpHandler = createMcpHandler(
       async ({ journalId }) => {
         try {
           return asText({
-            journal: await reverseJournalEntry(journalId, HERMES_ACTOR_ID),
+            journal: await reverseJournalEntry(journalId, CLAUDE_ACTOR_ID),
           });
         } catch (error) {
           return asError(error);
@@ -647,7 +648,7 @@ const mcpHandler = createMcpHandler(
 );
 
 async function handler(request: Request) {
-  const denied = requireHermesAuth(request);
+  const denied = requireAgentAuth(request);
   if (denied) return denied;
   return mcpHandler(request);
 }

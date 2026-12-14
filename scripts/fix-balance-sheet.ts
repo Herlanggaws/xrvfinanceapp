@@ -18,7 +18,7 @@
 import { and, eq, gte, ilike, lte, lt, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import { accounts, bankAccounts, journalEntries, journalLines } from "../db/schema";
-import { HERMES_ACTOR_ID } from "../lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "../lib/system-actor";
 import { createBalancedJournal } from "../lib/journals";
 import {
   findReversalsForEntries,
@@ -377,7 +377,7 @@ async function reconcileBtnToStatement() {
     const entry = await db.query.journalEntries.findFirst({
       where: eq(journalEntries.id, dup.excelId),
     });
-    const reversal = await reverseJournalEntry(dup.excelId, HERMES_ACTOR_ID);
+    const reversal = await reverseJournalEntry(dup.excelId, SYSTEM_ACTOR_ID);
     console.log(
       `Reversed duplicate excel_jurnal ${dup.excelId} (${dup.key}) ref=${dup.ref?.slice(0, 40) ?? ""} → reversal ${reversal.id}`,
     );
@@ -442,7 +442,7 @@ async function fixKasBibitToBca() {
       console.log("Kas BIBIT: original BIBIT excel entry not found — skip.");
     } else {
       if (!(await isJournalAlreadyReversed(original.id))) {
-        const reversal = await reverseJournalEntry(original.id, HERMES_ACTOR_ID);
+        const reversal = await reverseJournalEntry(original.id, SYSTEM_ACTOR_ID);
         console.log(
           `Reversed BIBIT excel on Kas ${original.id} → reversal ${reversal.id}`,
         );

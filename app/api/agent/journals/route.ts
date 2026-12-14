@@ -1,12 +1,12 @@
-import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
-import { jsonOk, withHermesAuth } from "@/lib/agent/http";
+import { CLAUDE_ACTOR_ID } from "@/lib/system-actor";
+import { jsonOk, withAgentAuth } from "@/lib/agent/http";
 import {
   createJournal,
   listRecentJournals,
 } from "@/lib/services/journals";
 
 export async function GET(request: Request) {
-  return withHermesAuth(request, async () => {
+  return withAgentAuth(request, async () => {
     const { searchParams } = new URL(request.url);
     const limit = Number(searchParams.get("limit") ?? 50);
     const journals = await listRecentJournals(
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return withHermesAuth(request, async () => {
+  return withAgentAuth(request, async () => {
     const body = (await request.json()) as {
       entryDate?: string;
       refNumber?: string | null;
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       memo: body.memo,
       projectLabel: body.projectLabel,
       lines: body.lines ?? [],
-      createdBy: HERMES_ACTOR_ID,
+      createdBy: CLAUDE_ACTOR_ID,
     });
     return jsonOk({ journal }, 201);
   });

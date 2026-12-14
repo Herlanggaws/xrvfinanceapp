@@ -8,7 +8,7 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "../db";
 import { bankAccounts, bankTransactions } from "../db/schema";
-import { HERMES_ACTOR_ID } from "../lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "../lib/system-actor";
 import type { BankTxnCategory } from "../lib/bank-categories";
 import { createBalancedJournal } from "../lib/journals";
 import { categorizeBankTransaction } from "../lib/services/bank";
@@ -323,7 +323,7 @@ async function bcaBookBalance(asOf: string) {
     where a.code = '1100-99-0113'
       and je.entry_date <= ${asOf}
   `);
-  return Number((result as { balance: string }[])[0]?.balance ?? 0);
+  return Number((result as unknown as { balance: string }[])[0]?.balance ?? 0);
 }
 
 async function postMonthlySalaryUpah(
@@ -347,7 +347,7 @@ async function postMonthlySalaryUpah(
     const existing = await db.execute(sql`
       select id::text from journal_entries where ref_number = ${ref} limit 1
     `);
-    if ((existing as { id: string }[]).length > 0) {
+    if ((existing as unknown as { id: string }[]).length > 0) {
       console.log(`Salary upah already exists: ${ref}`);
       continue;
     }
@@ -366,7 +366,7 @@ async function postMonthlySalaryUpah(
       memo: `Upah bulanan ${who} (gaji Okt cair 1 Nov) — ${row.description.slice(0, 70)}`,
       sourceType: "bank_txn",
       sourceId: txn.id,
-      createdBy: HERMES_ACTOR_ID,
+      createdBy: SYSTEM_ACTOR_ID,
       lines: [
         { accountCode: "5100-99-0115", debit: row.amount, credit: 0 },
         { accountCode: "1100-99-0113", debit: 0, credit: row.amount },
@@ -398,7 +398,7 @@ async function postSharingProfit(
     const existing = await db.execute(sql`
       select id::text from journal_entries where ref_number = ${ref} limit 1
     `);
-    if ((existing as { id: string }[]).length > 0) {
+    if ((existing as unknown as { id: string }[]).length > 0) {
       console.log(`Sharing profit already exists: ${ref}`);
       continue;
     }
@@ -417,7 +417,7 @@ async function postSharingProfit(
       memo: `Bagi hasil usaha XERV 2026 — ${who}`,
       sourceType: "bank_txn",
       sourceId: txn.id,
-      createdBy: HERMES_ACTOR_ID,
+      createdBy: SYSTEM_ACTOR_ID,
       lines: [
         { accountCode: "3100-99-0220", debit: row.amount, credit: 0 },
         { accountCode: "1100-99-0113", debit: 0, credit: row.amount },
@@ -543,7 +543,7 @@ async function main() {
         where source_type = 'bank_txn' and source_id = ${txn.id}
         limit 1
       `);
-      if ((journals as { id: string }[]).length > 0) {
+      if ((journals as unknown as { id: string }[]).length > 0) {
         console.log(`  already ${row.category} ${row.txnDate} ${idr(row.amount)}`);
         continue;
       }
@@ -556,7 +556,7 @@ async function main() {
     const result = await categorizeBankTransaction({
       id: txn.id,
       category: row.category,
-      actorId: HERMES_ACTOR_ID,
+      actorId: SYSTEM_ACTOR_ID,
     });
     if (result.warning) console.warn("   warning:", result.warning);
     console.log(

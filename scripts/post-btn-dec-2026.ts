@@ -16,7 +16,7 @@ import {
   customers,
   invoices,
 } from "../db/schema";
-import { HERMES_ACTOR_ID } from "../lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "../lib/system-actor";
 import type { BankTxnCategory } from "../lib/bank-categories";
 import { categorizeBankTransaction } from "../lib/services/bank";
 import { createInvoice, recordPayment } from "../lib/services/invoices";
@@ -238,7 +238,7 @@ async function ensureInvoice0512() {
     notes: "Change Request & Support - 5 Dec 2026",
     projectCode: "MILIKI",
     orderStatus: "REPEAT",
-    createdBy: HERMES_ACTOR_ID,
+    createdBy: SYSTEM_ACTOR_ID,
   });
 }
 
@@ -251,7 +251,7 @@ async function btnBookBalance(asOf: string) {
     where a.code = '1100-99-0112'
       and je.entry_date <= ${asOf}
   `);
-  return Number((rows as { balance: string }[])[0]?.balance ?? 0);
+  return Number((rows as unknown as { balance: string }[])[0]?.balance ?? 0);
 }
 
 async function main() {
@@ -404,7 +404,7 @@ async function main() {
           where source_type = 'bank_txn' and source_id = ${txn.id}
           limit 1
         `);
-        if ((journals as { id: string }[]).length === 0) {
+        if ((journals as unknown as { id: string }[]).length === 0) {
           await db
             .update(bankTransactions)
             .set({ category: "uncategorized" })
@@ -412,7 +412,7 @@ async function main() {
           await categorizeBankTransaction({
             id: txn.id,
             category: plan.category,
-            actorId: HERMES_ACTOR_ID,
+            actorId: SYSTEM_ACTOR_ID,
           });
           console.log(
             `  re-posted ${plan.category} ${p.row.txnDate} ${idr(p.row.amount)}`,
@@ -423,7 +423,7 @@ async function main() {
       const result = await categorizeBankTransaction({
         id: txn.id,
         category: plan.category,
-        actorId: HERMES_ACTOR_ID,
+        actorId: SYSTEM_ACTOR_ID,
       });
       if (result.warning) console.warn("   warning:", result.warning);
       console.log(
@@ -443,14 +443,14 @@ async function main() {
       bankAccountId: btn.id,
       bankTransactionId: txn.id,
       notes: `BTN match ${plan.invoiceNumber}`,
-      createdBy: HERMES_ACTOR_ID,
+      createdBy: SYSTEM_ACTOR_ID,
     });
 
     await categorizeBankTransaction({
       id: txn.id,
       category: "invoice_payment",
       matchedInvoiceId: inv.id,
-      actorId: HERMES_ACTOR_ID,
+      actorId: SYSTEM_ACTOR_ID,
     });
 
     console.log(

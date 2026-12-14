@@ -1,4 +1,4 @@
-import { jsonOk, withHermesAuth } from "@/lib/agent/http";
+import { jsonOk, withAgentAuth } from "@/lib/agent/http";
 import {
   isBankTxnCategory,
   type BankTxnCategory,
@@ -11,7 +11,7 @@ import {
 } from "@/lib/services/bank";
 
 export async function GET(request: Request) {
-  return withHermesAuth(request, async () => {
+  return withAgentAuth(request, async () => {
     const { searchParams } = new URL(request.url);
     const resource = searchParams.get("resource") ?? "accounts";
     const limit = Number(searchParams.get("limit") ?? 100);
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return withHermesAuth(request, async () => {
+  return withAgentAuth(request, async () => {
     const body = (await request.json()) as {
       action?: string;
       bankAccountId?: string;

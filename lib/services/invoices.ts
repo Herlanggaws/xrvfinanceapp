@@ -29,7 +29,7 @@ import {
   findPaymentJournal,
   reverseJournalEntry,
 } from "@/lib/services/journals";
-import { HERMES_ACTOR_ID } from "@/lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "@/lib/system-actor";
 
 export type ArAgingBucket = "0-30" | "31-60" | "61-90" | "90+";
 
@@ -268,7 +268,7 @@ export async function createInvoice(input: {
   const amount = toRupiah(input.amount);
   const cost = toRupiah(input.cost ?? 0);
   const orderStatus = input.orderStatus ?? "NEW";
-  const createdBy = input.createdBy ?? HERMES_ACTOR_ID;
+  const createdBy = input.createdBy ?? SYSTEM_ACTOR_ID;
 
   if (
     !invoiceNumber ||
@@ -339,7 +339,7 @@ export async function recordPayment(input: {
 }) {
   const amount = toRupiah(input.amount ?? 0);
   const taxWithheld = toRupiah(input.taxWithheld ?? 0);
-  const createdBy = input.createdBy ?? HERMES_ACTOR_ID;
+  const createdBy = input.createdBy ?? SYSTEM_ACTOR_ID;
   const settlement = amount + taxWithheld;
 
   if (!input.invoiceId || settlement <= 0 || !input.paidAt) {

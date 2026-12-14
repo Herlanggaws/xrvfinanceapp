@@ -1,21 +1,17 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 
-/** Fixed UUID for Hermes mutations (created_by columns are uuid, not text). */
-export const HERMES_ACTOR_ID = "00000000-0000-4000-8000-6865726d6573";
-export const HERMES_ACTOR_LABEL = "hermes-agent";
-
 function getExpectedKey() {
-  return process.env.HERMES_API_KEY?.trim() ?? "";
+  return process.env.AGENT_API_KEY?.trim() ?? "";
 }
 
-export function assertHermesApiKeyConfigured() {
+export function assertAgentApiKeyConfigured() {
   if (!getExpectedKey()) {
-    throw new Error("HERMES_API_KEY is not configured");
+    throw new Error("AGENT_API_KEY is not configured");
   }
 }
 
-export function verifyHermesBearer(request: Request): boolean {
+export function verifyAgentBearer(request: Request): boolean {
   const expected = getExpectedKey();
   if (!expected) return false;
 
@@ -34,18 +30,18 @@ export function unauthorizedJson(message = "Unauthorized") {
   return NextResponse.json({ error: message }, { status: 401 });
 }
 
-export function requireHermesAuth(request: Request): NextResponse | null {
+export function requireAgentAuth(request: Request): NextResponse | null {
   try {
-    assertHermesApiKeyConfigured();
+    assertAgentApiKeyConfigured();
   } catch {
     return NextResponse.json(
-      { error: "HERMES_API_KEY is not configured on the server" },
+      { error: "AGENT_API_KEY is not configured on the server" },
       { status: 500 },
     );
   }
 
-  if (!verifyHermesBearer(request)) {
-    return unauthorizedJson("Invalid or missing Hermes API key");
+  if (!verifyAgentBearer(request)) {
+    return unauthorizedJson("Invalid or missing agent API key");
   }
 
   return null;

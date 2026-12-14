@@ -7,7 +7,7 @@
  */
 import { sql } from "drizzle-orm";
 import { db } from "../db";
-import { HERMES_ACTOR_ID } from "../lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "../lib/system-actor";
 import { createBalancedJournal } from "../lib/journals";
 
 const APPLY = process.argv.includes("--apply");
@@ -53,7 +53,7 @@ async function main() {
     const existing = await db.execute(sql`
       select id::text from journal_entries where ref_number = ${m.ref} limit 1
     `);
-    if ((existing as { id: string }[]).length > 0) {
+    if ((existing as unknown as { id: string }[]).length > 0) {
       console.log(`skip ${m.ref} (already exists)`);
       continue;
     }
@@ -69,7 +69,7 @@ async function main() {
       refNumber: m.ref,
       memo,
       sourceType: "manual",
-      createdBy: HERMES_ACTOR_ID,
+      createdBy: SYSTEM_ACTOR_ID,
       lines: [
         { accountCode: "5100-99-0115", debit: AMOUNT, credit: 0 },
         { accountCode: "1100-99-0131", debit: 0, credit: AMOUNT },
@@ -87,7 +87,7 @@ async function main() {
   `);
   console.log(
     "Piutang Karyawan balance:",
-    idr(Number((piutang as { balance: string }[])[0]?.balance ?? 0)),
+    idr(Number((piutang as unknown as { balance: string }[])[0]?.balance ?? 0)),
   );
 
   const listed = await db.execute(sql`

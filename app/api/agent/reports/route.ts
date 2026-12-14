@@ -1,4 +1,4 @@
-import { jsonOk, withHermesAuth } from "@/lib/agent/http";
+import { jsonOk, withAgentAuth } from "@/lib/agent/http";
 import { getDashboardStats } from "@/lib/services/invoices";
 import {
   getProfitAndLoss,
@@ -7,7 +7,7 @@ import {
 } from "@/lib/services/journals";
 
 export async function GET(request: Request) {
-  return withHermesAuth(request, async () => {
+  return withAgentAuth(request, async () => {
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") ?? "dashboard";
     const year = Number(searchParams.get("year") ?? new Date().getFullYear());

@@ -18,7 +18,7 @@ import * as XLSX from "xlsx";
 import { eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { accounts, journalEntries, journalLines } from "../db/schema";
-import { HERMES_ACTOR_ID } from "../lib/agent/auth";
+import { SYSTEM_ACTOR_ID } from "../lib/system-actor";
 import { createBalancedJournal } from "../lib/journals";
 import { toRupiah } from "../lib/money";
 
@@ -682,7 +682,7 @@ async function main() {
           ? "AR reclass from JURNAL (bank already posted)"
           : "Synced from JURNAL sheet (dedupe-safe)",
       sourceType: "excel_jurnal",
-      createdBy: HERMES_ACTOR_ID,
+      createdBy: SYSTEM_ACTOR_ID,
       lines: plan.voucher.lines.map((l) => ({
         accountCode: l.coa,
         debit: l.debit,
