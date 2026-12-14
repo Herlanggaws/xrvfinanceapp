@@ -5,11 +5,14 @@ import { appSettings } from "@/db/schema";
 export const DEFAULT_COMPANY_NAME = "PT Elang Senang Sejahtera";
 export const DEFAULT_PPH_RATE_BPS = 50;
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 export type AppSettings = {
   id: string | null;
   companyName: string;
   defaultYear: number | null;
   pphRateBps: number;
+  lockedThrough: string | null;
 };
 
 export async function getSettings(): Promise<AppSettings> {
@@ -27,6 +30,7 @@ export async function getSettings(): Promise<AppSettings> {
         companyName: DEFAULT_COMPANY_NAME,
         defaultYear: null,
         pphRateBps: DEFAULT_PPH_RATE_BPS,
+        lockedThrough: null,
       };
     }
 
@@ -35,6 +39,7 @@ export async function getSettings(): Promise<AppSettings> {
       companyName: row.companyName,
       defaultYear: row.defaultYear,
       pphRateBps: row.pphRateBps,
+      lockedThrough: row.lockedThrough,
     };
   } catch (error) {
     // Pooler blips (EADDRNOTAVAIL / transient) should not take down Reports.
@@ -44,6 +49,7 @@ export async function getSettings(): Promise<AppSettings> {
       companyName: DEFAULT_COMPANY_NAME,
       defaultYear: null,
       pphRateBps: DEFAULT_PPH_RATE_BPS,
+      lockedThrough: null,
     };
   }
 }
@@ -53,10 +59,24 @@ export async function getDefaultYear(): Promise<number> {
   return settings.defaultYear ?? new Date().getFullYear();
 }
 
+function normalizeLockedThrough(value: string | null): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+
+  const isValidDate =
+    ISO_DATE_PATTERN.test(trimmed) &&
+    new Date(`${trimmed}T00:00:00.000Z`).toISOString().slice(0, 10) === trimmed;
+  if (!isValidDate) {
+    throw new Error("Locked through must be a valid date (YYYY-MM-DD)");
+  }
+  return trimmed;
+}
+
 export async function updateSettings(input: {
   companyName: string;
   defaultYear: number | null;
   pphRateBps: number;
+  lockedThrough: string | null;
 }) {
   const companyName = input.companyName.trim();
   if (!companyName) throw new Error("Company name is required");
@@ -74,11 +94,14 @@ export async function updateSettings(input: {
     }
   }
 
+  const lockedThrough = normalizeLockedThrough(input.lockedThrough);
+
   const existing = await getSettings();
   const values = {
     companyName,
     defaultYear,
     pphRateBps,
+    lockedThrough,
     updatedAt: new Date(),
   };
 

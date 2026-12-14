@@ -19,6 +19,7 @@ import {
   projects,
 } from "@/db/schema";
 import { toRupiah } from "@/lib/money";
+import { assertPeriodOpen } from "@/lib/journal-guards";
 import {
   postInvoiceIssueJournal,
   postPaymentJournal,
@@ -327,16 +328,19 @@ export async function createInvoice(input: {
   });
 }
 
-export async function recordPayment(input: {
-  invoiceId: string;
-  amount: number;
-  taxWithheld?: number;
-  paidAt: string;
-  bankAccountId?: string | null;
-  bankTransactionId?: string | null;
-  notes?: string | null;
-  createdBy?: string | null;
-}) {
+export async function recordPayment(
+  input: {
+    invoiceId: string;
+    amount: number;
+    taxWithheld?: number;
+    paidAt: string;
+    bankAccountId?: string | null;
+    bankTransactionId?: string | null;
+    notes?: string | null;
+    createdBy?: string | null;
+  },
+  outerTx?: DbTransaction,
+) {
   const amount = toRupiah(input.amount ?? 0);
   const taxWithheld = toRupiah(input.taxWithheld ?? 0);
   const createdBy = input.createdBy ?? SYSTEM_ACTOR_ID;
@@ -348,8 +352,9 @@ export async function recordPayment(input: {
   if (amount < 0 || taxWithheld < 0) {
     throw new Error("Payment amounts cannot be negative");
   }
+  await assertPeriodOpen(input.paidAt, outerTx ?? db);
 
-  return db.transaction(async (tx) => {
+  async function run(tx: DbTransaction) {
     const invoice = await tx.query.invoices.findFirst({
       where: eq(invoices.id, input.invoiceId),
     });
@@ -397,7 +402,9 @@ export async function recordPayment(input: {
     );
 
     return updated;
-  });
+  }
+
+  return outerTx ? run(outerTx) : db.transaction(run);
 }
 
 async function sumInvoiceSettled(invoiceId: string, tx: DbTransaction) {
@@ -424,6 +431,7 @@ export async function deletePayment(paymentId: string, userId: string) {
     });
     if (!invoice) throw new Error("Invoice not found");
     if (invoice.isVoided) throw new Error("Cannot delete payment on voided invoice");
+    await assertPeriodOpen(payment.paidAt, tx);
 
     const paymentJournal = await findPaymentJournal(payment, invoice, tx);
     if (paymentJournal) {

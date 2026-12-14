@@ -7,6 +7,8 @@ import { formatIdr } from "@/lib/money";
 import { ToastActionForm } from "@/components/toast-action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -15,11 +17,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { BANK_TXN_CATEGORIES } from "@/lib/bank-categories";
+import { suggestTaxWithheld } from "@/lib/withholding";
 
 type InvoiceOption = {
   id: string;
   invoiceNumber: string;
   customerName?: string | null;
+  remaining: number;
 };
 
 type BankTxnRowProps = {
@@ -46,6 +50,22 @@ export function BankTxnRow({ txn, openInvoices }: BankTxnRowProps) {
   const [matchedInvoiceId, setMatchedInvoiceId] = useState(
     txn.matchedInvoiceId ?? "",
   );
+  const [taxWithheld, setTaxWithheld] = useState("");
+
+  const isNewInvoiceMatch =
+    category === "invoice_payment" &&
+    txn.side === "CR" &&
+    matchedInvoiceId !== "" &&
+    !(txn.category === "invoice_payment" && txn.matchedInvoiceId === matchedInvoiceId);
+
+  function selectInvoice(invoiceId: string) {
+    setMatchedInvoiceId(invoiceId);
+    const invoice = openInvoices.find((inv) => inv.id === invoiceId);
+    const suggestion = invoice
+      ? suggestTaxWithheld(txn.amount, invoice.remaining)
+      : null;
+    setTaxWithheld(suggestion != null ? String(suggestion) : "");
+  }
 
   return (
     <div className="grid gap-3 rounded-md border border-stone-200 p-4 md:grid-cols-[1fr_120px_100px_1fr]">
@@ -94,9 +114,7 @@ export function BankTxnRow({ txn, openInvoices }: BankTxnRowProps) {
         </Select>
         <Select
           value={matchedInvoiceId || "__none__"}
-          onValueChange={(v) =>
-            setMatchedInvoiceId(v === "__none__" ? "" : v)
-          }
+          onValueChange={(v) => selectInvoice(v === "__none__" ? "" : v)}
         >
           <SelectTrigger className="h-8 max-w-[220px] text-xs">
             <SelectValue placeholder="Match invoice…" />
@@ -111,6 +129,28 @@ export function BankTxnRow({ txn, openInvoices }: BankTxnRowProps) {
             ))}
           </SelectContent>
         </Select>
+        {isNewInvoiceMatch ? (
+          <div className="flex w-full flex-col gap-1">
+            <Label htmlFor={`taxWithheld-${txn.id}`} className="text-xs">
+              PPh withheld (Rp)
+            </Label>
+            <Input
+              id={`taxWithheld-${txn.id}`}
+              name="taxWithheld"
+              type="number"
+              min={0}
+              step={1}
+              placeholder="0"
+              value={taxWithheld}
+              onChange={(e) => setTaxWithheld(e.target.value)}
+              className="h-8 w-[160px] text-xs"
+            />
+            <span className="text-xs text-stone-500">
+              Bank + PPh must not exceed the invoice balance. Prefilled with 2%
+              when the bank amount is about 98% of the balance.
+            </span>
+          </div>
+        ) : null}
         <Button type="submit" size="sm" variant="secondary">
           Save
         </Button>

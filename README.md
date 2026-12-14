@@ -2,6 +2,8 @@
 
 Finance web app for **PT Elang Senang Sejahtera (XERV)** — invoices, AR, bank reconcile, double-entry journals, and reports. Backed by Supabase Postgres.
 
+Production: https://xrvfinanceapp.vercel.app
+
 ## Stack
 
 - Next.js 15 (App Router) + TypeScript
@@ -116,7 +118,7 @@ All requests need `Authorization: Bearer $AGENT_API_KEY`.
 
 ```bash
 curl -H "Authorization: Bearer $AGENT_API_KEY" \
-  https://YOUR_VERCEL_APP.vercel.app/api/agent/reports/dashboard
+  https://xrvfinanceapp.vercel.app/api/agent/reports/dashboard
 ```
 
 ## Security notes

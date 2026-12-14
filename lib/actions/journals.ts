@@ -3,6 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/actions/auth";
 import {
+  actionError,
+  actionOk,
+  type ActionResult,
+} from "@/lib/actions/result";
+import {
   createJournal,
   deleteJournal,
   exportGeneralLedgerCsv,
@@ -20,30 +25,37 @@ import {
 } from "@/lib/services/journals";
 import { toRupiah } from "@/lib/money";
 
-export async function createManualJournalAction(formData: FormData) {
-  const user = await requireUser();
-  const linesRaw = String(formData.get("lines") ?? "[]");
-  const parsed = JSON.parse(linesRaw) as Array<{
-    accountCode: string;
-    debit: number | string;
-    credit: number | string;
-  }>;
+export async function createManualJournalAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const linesRaw = String(formData.get("lines") ?? "[]");
+    const parsed = JSON.parse(linesRaw) as Array<{
+      accountCode: string;
+      debit: number | string;
+      credit: number | string;
+    }>;
 
-  await createJournal({
-    entryDate: String(formData.get("entryDate") ?? ""),
-    refNumber: String(formData.get("refNumber") ?? "").trim() || null,
-    memo: String(formData.get("memo") ?? "").trim() || null,
-    projectLabel: String(formData.get("projectLabel") ?? "").trim() || null,
-    lines: parsed.map((l) => ({
-      accountCode: l.accountCode,
-      debit: toRupiah(l.debit),
-      credit: toRupiah(l.credit),
-    })),
-    createdBy: user.id,
-  });
+    await createJournal({
+      entryDate: String(formData.get("entryDate") ?? ""),
+      refNumber: String(formData.get("refNumber") ?? "").trim() || null,
+      memo: String(formData.get("memo") ?? "").trim() || null,
+      projectLabel: String(formData.get("projectLabel") ?? "").trim() || null,
+      lines: parsed.map((l) => ({
+        accountCode: l.accountCode,
+        debit: toRupiah(l.debit),
+        credit: toRupiah(l.credit),
+      })),
+      createdBy: user.id,
+    });
 
-  revalidatePath("/dashboard/journals");
-  revalidatePath("/dashboard/reports");
+    revalidatePath("/dashboard/journals");
+    revalidatePath("/dashboard/reports");
+    return actionOk();
+  } catch (error) {
+    return actionError(error, "Failed to post journal");
+  }
 }
 
 export async function getTrialBalance(year: number, month?: number) {

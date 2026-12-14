@@ -67,7 +67,11 @@ export function ManualJournalForm({
         fd.set("lines", JSON.stringify(lines));
         setPending(true);
         try {
-          await createManualJournalAction(fd);
+          const result = await createManualJournalAction(fd);
+          if (!result.ok) {
+            toast.error(result.error);
+            return;
+          }
           toast.success("Journal posted");
           setLines(emptyLines(accounts));
           setEntryDate(todayIsoDate());

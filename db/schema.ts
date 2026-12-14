@@ -39,6 +39,7 @@ export const bankTxnCategoryEnum = pgEnum("bank_txn_category", [
   "other",
   "interest",
   "tax",
+  "payroll",
   "uncategorized",
 ]);
 
@@ -112,6 +113,7 @@ export const appSettings = pgTable("app_settings", {
   companyName: text("company_name").notNull(),
   defaultYear: integer("default_year"),
   pphRateBps: integer("pph_rate_bps").default(50).notNull(),
+  lockedThrough: date("locked_through"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

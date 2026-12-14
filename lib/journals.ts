@@ -11,6 +11,10 @@ import {
   journalEntries,
   journalLines,
 } from "@/db/schema";
+import {
+  assertNoCrossSourceBankJournal,
+  assertPeriodOpen,
+} from "@/lib/journal-guards";
 
 type Invoice = typeof invoices.$inferSelect;
 
@@ -95,6 +99,8 @@ export async function createBalancedJournal(
   const reversesEntryId = normalizeUuidOrNull(input.reversesEntryId);
 
   async function run(executor: DbExecutor) {
+    await assertPeriodOpen(input.entryDate, executor);
+
     let entry;
     try {
       [entry] = await executor
@@ -190,6 +196,14 @@ export async function postPaymentJournal(
 
   const executor = tx ?? db;
   const bankCode = await bankCoaCode(executor, bankAccountId);
+  await assertNoCrossSourceBankJournal(executor, {
+    postingSource: "invoice_payment",
+    entryDate: paidAt,
+    bankCoaCode: bankCode,
+    side: "debit",
+    amount: bank,
+  });
+
   const memo =
     tax > 0
       ? `Payment ${invoice.invoiceNumber} (bank ${bank} + PPh ${tax})`

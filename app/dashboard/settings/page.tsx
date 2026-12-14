@@ -27,7 +27,7 @@ export default async function SettingsPage() {
         <CardHeader>
           <CardTitle>Company &amp; defaults</CardTitle>
           <CardDescription>
-            Company label, default report year, and PPh Final rate
+            Company label, default report year, PPh Final rate, and period lock
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -35,6 +35,7 @@ export default async function SettingsPage() {
             companyName={settings.companyName}
             defaultYear={settings.defaultYear}
             pphPercent={pphPercent}
+            lockedThrough={settings.lockedThrough}
           />
         </CardContent>
       </Card>

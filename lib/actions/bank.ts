@@ -16,6 +16,7 @@ import {
   isBankTxnCategory,
   type BankTxnCategory,
 } from "@/lib/bank-categories";
+import { toRupiah } from "@/lib/money";
 
 function formatImportMessage(result: {
   imported: number;
@@ -69,10 +70,12 @@ export async function categorizeBankTxnAction(
     const category: BankTxnCategory = isBankTxnCategory(rawCategory)
       ? rawCategory
       : "uncategorized";
+    const taxWithheldRaw = String(formData.get("taxWithheld") ?? "").trim();
     const result = await categorizeBankTransaction({
       id: String(formData.get("id") ?? ""),
       category,
       matchedInvoiceId: String(formData.get("matchedInvoiceId") ?? "") || null,
+      taxWithheld: taxWithheldRaw ? toRupiah(taxWithheldRaw) : undefined,
       actorId: user.id,
     });
     revalidatePath("/dashboard/bank");

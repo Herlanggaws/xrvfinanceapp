@@ -1,4 +1,5 @@
-import { and, count, desc, eq, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   bankAccounts,
@@ -7,7 +8,15 @@ import {
   journalEntries,
 } from "@/db/schema";
 import { toRupiah } from "@/lib/money";
-import { createBalancedJournal } from "@/lib/journals";
+import {
+  createBalancedJournal,
+  type DbExecutor,
+  type DbTransaction,
+} from "@/lib/journals";
+import {
+  assertNoCrossSourceBankJournal,
+  assertPeriodOpen,
+} from "@/lib/journal-guards";
 import { recordPayment } from "@/lib/services/invoices";
 import {
   isJournalAlreadyReversed,
@@ -15,26 +24,84 @@ import {
 } from "@/lib/services/journals";
 import { SYSTEM_ACTOR_ID } from "@/lib/system-actor";
 import {
+  BANK_CATEGORIES_WITH_JOURNAL_RULE,
   bankCategoryJournalRule,
   interbankCounterpartCode,
   type BankTxnCategory,
 } from "@/lib/bank-categories";
 
-async function reverseActiveBankTxnJournals(txnId: string, actorId: string) {
-  const entries = await db.query.journalEntries.findMany({
+type BankTransaction = typeof bankTransactions.$inferSelect;
+type JournalEntry = typeof journalEntries.$inferSelect;
+
+async function findActiveBankTxnJournals(
+  txnId: string,
+  executor: DbExecutor,
+): Promise<JournalEntry[]> {
+  const entries = await executor.query.journalEntries.findMany({
     where: and(
       eq(journalEntries.sourceType, "bank_txn"),
       eq(journalEntries.sourceId, txnId),
     ),
   });
 
-  let reversed = 0;
+  const activeEntries: JournalEntry[] = [];
   for (const entry of entries) {
-    if (await isJournalAlreadyReversed(entry.id)) continue;
-    await reverseJournalEntry(entry.id, actorId);
-    reversed += 1;
+    if (await isJournalAlreadyReversed(entry.id, executor)) continue;
+    activeEntries.push(entry);
   }
-  return reversed;
+  return activeEntries;
+}
+
+async function reverseJournals(
+  entries: JournalEntry[],
+  actorId: string,
+  tx: DbTransaction,
+) {
+  for (const entry of entries) {
+    await reverseJournalEntry(entry.id, actorId, tx);
+  }
+}
+
+/** Categorized rows whose category requires an auto-journal but have no live `bank_txn` journal. */
+export async function findCategorizedWithoutJournal(): Promise<
+  BankTransaction[]
+> {
+  const reversal = alias(journalEntries, "reversal");
+
+  const candidates = await db
+    .select()
+    .from(bankTransactions)
+    .where(
+      and(
+        inArray(bankTransactions.category, BANK_CATEGORIES_WITH_JOURNAL_RULE),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(journalEntries)
+            .where(
+              and(
+                eq(journalEntries.sourceType, "bank_txn"),
+                eq(journalEntries.sourceId, bankTransactions.id),
+                notExists(
+                  db
+                    .select({ one: sql`1` })
+                    .from(reversal)
+                    .where(eq(reversal.reversesEntryId, journalEntries.id)),
+                ),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(bankTransactions.txnDate);
+
+  return candidates.filter(
+    (txn) =>
+      bankCategoryJournalRule(
+        txn.category as BankTxnCategory,
+        txn.side as "CR" | "DB",
+      ) != null,
+  );
 }
 
 function bankCoaCode(bank: typeof bankAccounts.$inferSelect | undefined) {
@@ -43,46 +110,64 @@ function bankCoaCode(bank: typeof bankAccounts.$inferSelect | undefined) {
   return "1100-99-0113";
 }
 
-async function postBankCategoryJournal(input: {
-  txn: typeof bankTransactions.$inferSelect;
-  category: BankTxnCategory;
-  actorId: string;
-}) {
+async function postBankCategoryJournal(
+  tx: DbTransaction,
+  input: {
+    txn: BankTransaction;
+    category: BankTxnCategory;
+    actorId: string;
+  },
+) {
   const rule = bankCategoryJournalRule(
     input.category,
     input.txn.side as "CR" | "DB",
   );
-  if (!rule) return;
+  if (!rule) {
+    throw new Error(`Category ${input.category} has no journal rule`);
+  }
 
-  const bank = await db.query.bankAccounts.findFirst({
+  const bank = await tx.query.bankAccounts.findFirst({
     where: eq(bankAccounts.id, input.txn.bankAccountId),
   });
   const bankCode = bankCoaCode(bank);
   const counterpartCode = rule.interbank
     ? interbankCounterpartCode(bankCode)
     : rule.counterpartCode;
-  if (!counterpartCode) return;
+  if (!counterpartCode) {
+    throw new Error(`Category ${input.category} has no counterpart account`);
+  }
 
   const amount = input.txn.amount;
   const isOutflow = input.txn.side === "DB";
 
-  await createBalancedJournal({
+  await assertNoCrossSourceBankJournal(tx, {
+    postingSource: "bank_txn",
     entryDate: input.txn.txnDate,
-    refNumber: input.txn.description.slice(0, 120),
-    memo: rule.memo,
-    sourceType: "bank_txn",
-    sourceId: input.txn.id,
-    createdBy: input.actorId,
-    lines: isOutflow
-      ? [
-          { accountCode: counterpartCode, debit: amount, credit: 0 },
-          { accountCode: bankCode, debit: 0, credit: amount },
-        ]
-      : [
-          { accountCode: bankCode, debit: amount, credit: 0 },
-          { accountCode: counterpartCode, debit: 0, credit: amount },
-        ],
+    bankCoaCode: bankCode,
+    side: isOutflow ? "credit" : "debit",
+    amount,
   });
+
+  await createBalancedJournal(
+    {
+      entryDate: input.txn.txnDate,
+      refNumber: input.txn.description.slice(0, 120),
+      memo: rule.memo,
+      sourceType: "bank_txn",
+      sourceId: input.txn.id,
+      createdBy: input.actorId,
+      lines: isOutflow
+        ? [
+            { accountCode: counterpartCode, debit: amount, credit: 0 },
+            { accountCode: bankCode, debit: 0, credit: amount },
+          ]
+        : [
+            { accountCode: bankCode, debit: amount, credit: 0 },
+            { accountCode: counterpartCode, debit: 0, credit: amount },
+          ],
+    },
+    tx,
+  );
 }
 
 function parseSide(raw: string): "CR" | "DB" {
@@ -449,82 +534,124 @@ export async function importBankTransactions(input: {
   return { imported, skippedDuplicates, skippedInvalid };
 }
 
-export async function categorizeBankTransaction(input: {
+type CategorizeInput = {
   id: string;
   category: BankTxnCategory;
   matchedInvoiceId?: string | null;
+  taxWithheld?: number;
   actorId?: string | null;
-}): Promise<{ ok: true; warning?: string }> {
+};
+
+async function recordInvoicePaymentOnce(
+  tx: DbTransaction,
+  input: {
+    txn: BankTransaction;
+    invoiceId: string;
+    taxWithheld: number;
+    actorId: string;
+  },
+) {
+  const existingPayment = await tx.query.invoicePayments.findFirst({
+    where: eq(invoicePayments.bankTransactionId, input.txn.id),
+  });
+  if (existingPayment) {
+    const taxMismatch =
+      input.taxWithheld > 0 && input.taxWithheld !== existingPayment.taxWithheld;
+    if (taxMismatch) {
+      throw new Error(
+        "Payment already recorded for this bank transaction; delete it on the invoice to change PPh.",
+      );
+    }
+    return;
+  }
+
+  await recordPayment(
+    {
+      invoiceId: input.invoiceId,
+      amount: input.txn.amount,
+      taxWithheld: input.taxWithheld,
+      paidAt: input.txn.txnDate,
+      bankAccountId: input.txn.bankAccountId,
+      bankTransactionId: input.txn.id,
+      notes: `Matched bank txn ${input.txn.id}`,
+      createdBy: input.actorId,
+    },
+    tx,
+  );
+}
+
+async function applyCategorization(
+  tx: DbTransaction,
+  txn: BankTransaction,
+  input: CategorizeInput,
+  taxWithheld: number,
+): Promise<{ ok: true; warning?: string }> {
+  const actorId = input.actorId || SYSTEM_ACTOR_ID;
+  const nextInvoiceId = input.matchedInvoiceId || null;
+  const journalRule = bankCategoryJournalRule(
+    input.category,
+    txn.side as "CR" | "DB",
+  );
+
+  const activeJournals = await findActiveBankTxnJournals(txn.id, tx);
+  const isJournalMissing = journalRule != null && activeJournals.length === 0;
+  const isUnchanged =
+    txn.category === input.category &&
+    (txn.matchedInvoiceId || null) === nextInvoiceId;
+  if (isUnchanged && !isJournalMissing) return { ok: true };
+
+  await reverseJournals(activeJournals, actorId, tx);
+
+  await tx
+    .update(bankTransactions)
+    .set({ category: input.category, matchedInvoiceId: nextInvoiceId })
+    .where(eq(bankTransactions.id, txn.id));
+
+  const shouldRecordPayment =
+    input.category === "invoice_payment" && nextInvoiceId && txn.side === "CR";
+  if (shouldRecordPayment) {
+    await recordInvoicePaymentOnce(tx, {
+      txn,
+      invoiceId: nextInvoiceId,
+      taxWithheld,
+      actorId,
+    });
+  }
+
+  if (journalRule) {
+    await postBankCategoryJournal(tx, { txn, category: input.category, actorId });
+  }
+
+  const isLeavingInvoicePayment =
+    txn.category === "invoice_payment" && input.category !== "invoice_payment";
+  if (!isLeavingInvoicePayment) return { ok: true };
+
+  return {
+    ok: true,
+    warning:
+      "Category updated. Linked invoice payment was not removed — reverse/delete it from the invoice if needed.",
+  };
+}
+
+export async function categorizeBankTransaction(
+  input: CategorizeInput,
+): Promise<{ ok: true; warning?: string }> {
   if (!input.id) throw new Error("Transaction id is required");
 
-  const actorId = input.actorId || SYSTEM_ACTOR_ID;
+  const taxWithheld = toRupiah(input.taxWithheld ?? 0);
+  if (taxWithheld < 0) throw new Error("PPh withheld cannot be negative");
+  if (taxWithheld > 0 && input.category !== "invoice_payment") {
+    throw new Error("PPh withheld only applies to invoice_payment");
+  }
+
   const txn = await db.query.bankTransactions.findFirst({
     where: eq(bankTransactions.id, input.id),
   });
   if (!txn) throw new Error("Bank transaction not found");
 
-  const nextInvoiceId = input.matchedInvoiceId || null;
-  const categoryUnchanged = txn.category === input.category;
-  const invoiceUnchanged = (txn.matchedInvoiceId || null) === nextInvoiceId;
-  if (categoryUnchanged && invoiceUnchanged) {
-    return { ok: true };
-  }
+  await assertPeriodOpen(txn.txnDate);
 
-  const warnings: string[] = [];
-
-  // Clear prior auto-journals so category changes never double-post.
-  await reverseActiveBankTxnJournals(txn.id, actorId);
-
-  await db
-    .update(bankTransactions)
-    .set({
-      category: input.category,
-      matchedInvoiceId: nextInvoiceId,
-    })
-    .where(eq(bankTransactions.id, input.id));
-
-  if (
-    txn.category === "invoice_payment" &&
-    input.category !== "invoice_payment"
-  ) {
-    warnings.push(
-      "Category updated. Linked invoice payment was not removed — reverse/delete it from the invoice if needed.",
-    );
-  }
-
-  if (input.category === "invoice_payment" && nextInvoiceId && txn.side === "CR") {
-    const existingPayment = await db.query.invoicePayments.findFirst({
-      where: eq(invoicePayments.bankTransactionId, txn.id),
-    });
-    if (!existingPayment) {
-      await recordPayment({
-        invoiceId: nextInvoiceId,
-        amount: txn.amount,
-        paidAt: txn.txnDate,
-        bankAccountId: txn.bankAccountId,
-        bankTransactionId: txn.id,
-        notes: `Matched bank txn ${txn.id}`,
-        createdBy: actorId,
-      });
-    }
-  }
-
-  if (bankCategoryJournalRule(input.category, txn.side as "CR" | "DB")) {
-    try {
-      await postBankCategoryJournal({
-        txn,
-        category: input.category,
-        actorId,
-      });
-    } catch (err) {
-      warnings.push(
-        err instanceof Error
-          ? `Categorized, but journal failed: ${err.message}`
-          : "Categorized, but journal failed (COA may be incomplete)",
-      );
-    }
-  }
-
-  const warning = warnings.length > 0 ? warnings.join(" ") : undefined;
-  return warning ? { ok: true, warning } : { ok: true };
+  return db.transaction((tx) =>
+    applyCategorization(tx, txn, input, taxWithheld),
+  );
 }

@@ -53,6 +53,15 @@ export default function HelpPage() {
             nama perusahaan, tahun default laporan, dan rate PPh Final.
           </li>
           <li>
+            Setelah buku suatu bulan cocok dengan rekening koran, isi{" "}
+            <strong className="font-medium text-stone-900">
+              Period locked through
+            </strong>{" "}
+            di Settings. Jurnal, payment, dan kategori bank bertanggal
+            sampai tanggal itu (termasuk reverse/hapus) ditolak dengan pesan
+            error. Kosongkan untuk membuka semua periode.
+          </li>
+          <li>
             Kelola chart of accounts di{" "}
             <GuideLink href="/dashboard/accounts">Accounts</GuideLink> (dari
             Settings atau langsung). Nonaktifkan akun yang tidak dipakai.
@@ -189,6 +198,15 @@ export default function HelpPage() {
             mutasi).
           </li>
           <li>
+            Jika customer membayar net PPh, isi{" "}
+            <strong className="font-medium text-stone-900">
+              PPh withheld (Rp)
+            </strong>{" "}
+            yang muncul setelah invoice dipilih. Otomatis terisi 2% sisa
+            piutang bila mutasi ≈ 98% sisa piutang (toleransi Rp 10); bank +
+            PPh tidak boleh melebihi sisa piutang.
+          </li>
+          <li>
             <strong className="font-medium text-stone-900">
               Bukan pembayaran invoice:
             </strong>{" "}
@@ -196,6 +214,7 @@ export default function HelpPage() {
             <BadgeInline>fee</BadgeInline>, <BadgeInline>cogs</BadgeInline>,{" "}
             <BadgeInline>promo</BadgeInline>, <BadgeInline>meals</BadgeInline>,{" "}
             <BadgeInline>tools</BadgeInline>,{" "}
+            <BadgeInline>payroll</BadgeInline>,{" "}
             <BadgeInline>staff_loan</BadgeInline>,{" "}
             <BadgeInline>external_loan</BadgeInline>,{" "}
             <BadgeInline>interbank</BadgeInline>,{" "}
@@ -218,6 +237,7 @@ export default function HelpPage() {
             <BadgeInline>fee</BadgeInline>, <BadgeInline>cogs</BadgeInline>,{" "}
             <BadgeInline>promo</BadgeInline>, <BadgeInline>meals</BadgeInline>,{" "}
             <BadgeInline>tools</BadgeInline>,{" "}
+            <BadgeInline>payroll</BadgeInline>,{" "}
             <BadgeInline>staff_loan</BadgeInline>,{" "}
             <BadgeInline>external_loan</BadgeInline>,{" "}
             <BadgeInline>interbank</BadgeInline>,{" "}
@@ -225,6 +245,13 @@ export default function HelpPage() {
             ), jurnal lama di-reverse otomatis dan jurnal baru dibuat sesuai
             kategori. Set ke <BadgeInline>uncategorized</BadgeInline> untuk
             mengembalikan ke Queue.
+          </li>
+          <li>
+            Mutasi sudah berkategori tapi jurnalnya hilang? Save ulang baris
+            itu — jurnal akan diposting. Jika jurnal gagal dibuat (COA
+            kurang, periode terkunci, atau terdeteksi double journal dengan
+            payment invoice di tanggal+jumlah+bank yang sama), Save ditolak
+            dengan pesan error dan tidak ada yang tersimpan setengah jalan.
           </li>
         </ol>
         <p className="mt-3 text-sm text-stone-500">
@@ -237,6 +264,8 @@ export default function HelpPage() {
           free trial); <BadgeInline>meals</BadgeInline> → meals &amp;
           entertainment; <BadgeInline>tools</BadgeInline> → perlengkapan alat
           kerja &amp; kantor (mis. Cursor, GSuite / SaaS);{" "}
+          <BadgeInline>payroll</BadgeInline> (hanya DB) → Upah Harian
+          5100-99-0115;{" "}
           <BadgeInline>staff_loan</BadgeInline> → piutang
           karyawan; <BadgeInline>external_loan</BadgeInline> → hutang pinjaman
           (CR = terima pinjaman, DB = bayar/cicil);{" "}

@@ -32,6 +32,7 @@ Setiap agent/dev menemukan masalah atau mengusulkan fitur:
 | IDCloudHost | Mutasi tanpa keterangan **`249`** = top-up server → `tools`. Ada nomor invoice di ket = bayar invoice (tetap `tools`) |
 | Vijay | Pelunasan masuk BCA = `staff_loan` CR (mengurangi piutang Herlangga) |
 | Upwork via Xerv | Pencairan ke Herlangga = `external_loan` (bukan hutang staff); mirror inbound PayPal/Flip di BTN |
+| Period lock | Setelah buku bulan cocok rekening koran, isi **Period locked through** di Settings. Jurnal/payment/categorize bertanggal ≤ tanggal itu ditolak; koreksi = geser tanggal kunci dulu |
 | Bagi hasil usaha | Bukan cogs — Dr Laba Ditahan `3100-99-0220` / Cr bank; kategori `other` + jurnal manual |
 
 ---
@@ -50,10 +51,10 @@ Setiap agent/dev menemukan masalah atau mengusulkan fitur:
 | FB-2026-08-28-14 | 2026-08-28 | Reports / BS | `getBalanceSheet` skip Laba Berjalan tapi plug PYE penuh — neraca off Rp 17,2jt | A ≠ L+E meski jurnal balance | `getAdjustedPriorYearUnclearedEarnings` (Saldo Berjalan 2025) | **Done** (code) |
 | FB-2026-08-28-15 | 2026-08-28 | Data / Import | Duplikat INV/30092025/XRV Tome Ame (+Rp 50k piutang & penjualan) | TB26 Rp 2,5jt vs buku Rp 2,55jt | Hapus duplikat di file CFO; validasi toleransi 50k sementara | **Open** (data CFO) |
 | FB-2026-08-28-16 | 2026-08-28 | Data / Import | `--apply-close` tidak untuk buku Excel — partial close via Saldo Berjalan | Double-close RE +Rp 17jt | `db:phase1` tanpa fix-bs; lihat kebijakan tutup periode | **Done** |
-| FB-2026-09-08-01 | 2026-09-08 | Bank / Payment | `categorizeBankTransaction` → `recordPayment` **tanpa** `taxWithheld` | Match UI bank ke invoice yang dibayar net PPh → sisa piutang / status tetap BL | Bypass: `recordPayment` + PPh lalu set kategori bank manual (`lib/services/bank.ts`) | **Open** |
+| FB-2026-09-08-01 | 2026-09-08 | Bank / Payment | `categorizeBankTransaction` → `recordPayment` **tanpa** `taxWithheld` | Match UI bank ke invoice yang dibayar net PPh → sisa piutang / status tetap BL | Bypass: `recordPayment` + PPh lalu set kategori bank manual (`lib/services/bank.ts`) | **Fixed** (code 2026-12-14): `taxWithheld` di `categorizeBankTransaction` + field PPh di `components/bank-txn-row.tsx`, prefill 2% (`lib/withholding.ts`) |
 | FB-2026-09-08-02 | 2026-09-08 | Bank | Kategori `tax` tidak punya journal rule | Mutasi pajak bunga tidak masuk GL | Rule `tax` → `7200-99-0112` di `lib/bank-categories.ts` | **Fixed** |
 | FB-2026-09-08-03 | 2026-09-08 | Bank / Loan | Pinjaman ke pihak luar (Vijay) dipaksa ke `staff_loan` → Piutang Karyawan | Campur piutang staff vs non-staff; sulit rekonsiliasi per orang | Butuh COA/kategori **Piutang lain** atau subledger | **Open** |
-| FB-2026-09-08-04 | 2026-09-08 | Bank / Payroll | Tidak ada kategori bank → **Upah Harian** | Gaji Agus/Mirza di-bypass `other` + jurnal manual | Kategori `payroll`/`salary` auto-journal `5100-99-0115` | **Open** |
+| FB-2026-09-08-04 | 2026-09-08 | Bank / Payroll | Tidak ada kategori bank → **Upah Harian** | Gaji Agus/Mirza di-bypass `other` + jurnal manual | Kategori `payroll`/`salary` auto-journal `5100-99-0115` | **Fixed** (code 2026-12-14; **butuh** `db/migrations/2026-12-14-bank-category-payroll.sql` sebelum dipakai) |
 | FB-2026-12-13-01 | 2026-12-13 | Bank / BTN | Mutasi `Pajak (PPh bunga)` 31 Jul 2026 sudah kategori `tax` (Rp 904) tapi tidak ada jurnal | Buku BTN 31 Jul Rp 24.304.401 vs rekening koran Rp 24.303.497,18 (selisih Rp 903,82). Sisa 8 sen = pembulatan `toRupiah` | Post Dr `7200-99-0112` / Cr `1100-99-0112` Rp 904 via `scripts/post-btn-aug-nov-2026.ts` | **Fixed** |
 | FB-2026-12-13-02 | 2026-12-13 | AR / Miliki | `INV/07102026/XRV` PDF grand total Rp 17.850.000; mutasi 3 Nov 2026 Rp 17.081.400 keterangan "Revis" | Memakai PDF membuat piutang sisa Rp 420.000 | Invoice Rp 17.430.000 + PPh 348.600; lunas via script Aug–Nov | **Fixed** |
 | FB-2026-12-13-03 | 2026-12-13 | Bank / BTN | Pencatatan BTN Aug–Nov 2026 | 82 mutasi + 11 invoice | `scripts/post-btn-aug-nov-2026.ts --apply`. Buku Jul 31 match stmt; Nov 30 book Rp 22.236.738 vs stmt ~22.236.736 (pembulatan). `INV/20112026` BL (bayar 1 Des). PayPal/Fliptech → `external_loan` | **Fixed** |
@@ -77,13 +78,13 @@ Prioritas relatif terhadap pencegahan masalah yang sudah terjadi.
 | ID | Saran | Pemicu (FB-…) | Relasi plan | Status |
 |----|-------|---------------|-------------|--------|
 | FS-2026-08-28-01 | **Bank vs book reconcile** — upload rekening koran, bandingkan saldo akhir vs buku per rekening | FB-06 | F16, U9 | **Backlog** (script `db:validate-excel` partial) |
-| FS-2026-08-28-02 | **Anti double-journal** — blok/warning jika Dr bank sama (date+amount+COA) dari `invoice_payment` + `bank_txn`/excel | FB-06 | — | **Backlog** |
+| FS-2026-08-28-02 | **Anti double-journal** — blok/warning jika Dr bank sama (date+amount+COA) dari `invoice_payment` + `bank_txn`/excel | FB-06 | — | **Done** (code 2026-12-14: `lib/journal-guards.ts`; hanya pasangan `invoice_payment` ↔ `bank_txn`, bukan excel/manual) |
 | FS-2026-08-28-03 | **Year-close UI** — tutup P&L ke Laba Ditahan (ganti script `--apply-close`; skip untuk buku Excel) | FB-16 | — | **Backlog** |
-| FS-2026-08-28-04 | **Toast/error surface** saat auto-journal gagal (payment, bank categorize, invoice issue) | — | F3, U4 | **Backlog** |
-| FS-2026-09-08-01 | **Bank match + PPh** — field `taxWithheld` (atau auto 2%) saat categorize `invoice_payment` | FB-2026-09-08-01 | — | **Backlog** |
+| FS-2026-08-28-04 | **Toast/error surface** saat auto-journal gagal (payment, bank categorize, invoice issue) | — | F3, U4 | **Done** (code 2026-12-14: categorize atomik dalam 1 transaksi, error jurnal dilempar ke caller; invoice issue & payment sudah throw; jurnal manual kini balikin `ActionResult`) |
+| FS-2026-09-08-01 | **Bank match + PPh** — field `taxWithheld` (atau auto 2%) saat categorize `invoice_payment` | FB-2026-09-08-01 | — | **Done** (code 2026-12-14) |
 | FS-2026-09-08-02 | **Piutang non-staff / loan register** — COA + kategori terpisah dari Piutang Karyawan | FB-2026-09-08-03 | — | **Backlog** |
-| FS-2026-09-08-03 | **Bank category payroll** → Upah Harian (+ opsi potong piutang tanpa mutasi kas) | FB-2026-09-08-04 | — | **Backlog** |
-| FS-2026-12-13-01 | **Jurnal kategori yang hilang** — kalau mutasi sudah berkategori tapi jurnal `bank_txn`-nya tidak ada, simpan ulang harus mem-posting, bukan no-op | FB-2026-12-13-01 | — | **Backlog** |
+| FS-2026-09-08-03 | **Bank category payroll** → Upah Harian (+ opsi potong piutang tanpa mutasi kas) | FB-2026-09-08-04 | — | **Done** (code 2026-12-14, sisi DB saja; migration enum belum diterapkan; opsi potong piutang belum) |
+| FS-2026-12-13-01 | **Jurnal kategori yang hilang** — kalau mutasi sudah berkategori tapi jurnal `bank_txn`-nya tidak ada, simpan ulang harus mem-posting, bukan no-op | FB-2026-12-13-01 | — | **Done** (code 2026-12-14: `findCategorizedWithoutJournal()` di `lib/services/bank.ts`; belum ada flag di UI/`summary` C3) |
 
 ### P1 — ops lebih rapi
 
@@ -91,7 +92,7 @@ Prioritas relatif terhadap pencegahan masalah yang sudah terjadi.
 |----|-------|---------------|-------------|--------|
 | FS-2026-08-28-05 | **Opening balance wizard** — plug hanya setelah match statement | FB-06 | — | **Backlog** |
 | FS-2026-08-28-06 | **FA register** — cost, tarif/bulan, useful life, auto-stop dep | FB-09 | — | **Backlog** |
-| FS-2026-08-28-07 | **Period soft-lock** — bulan sudah direconcile tidak bisa edit sembarangan | — | F20 | **Backlog** |
+| FS-2026-08-28-07 | **Period soft-lock** — bulan sudah direconcile tidak bisa edit sembarangan | — | F20 | **Done** (code 2026-12-14: `app_settings.locked_through`, field di Settings; **butuh** `db/migrations/2026-12-14-period-lock.sql`; nilai kunci belum diisi) |
 | FS-2026-08-28-08 | **Upload rekening koran** di UI Bank (selain paste CSV) | FB-06 | F16 | **Backlog** |
 
 ### P2 — later
@@ -155,3 +156,4 @@ Kode terkait: `lib/services/journals.ts` (BS kumulatif, Laba Berjalan adjustment
 | 2026-12-14 | Panduan: catat gaji Herlangga 1jt/bln potong Piutang Karyawan (tidak cair) di section Jurnal |
 | 2026-12-14 | Posted BCA Okt (`scripts/post-bca-oct-2026.ts`): 39 mutasi; UPAH Agus/Mirza 1 Okt |
 | 2026-12-14 | Posted BCA Nov (`scripts/post-bca-nov-2026.ts`): 35 mutasi; bagi hasil → Laba Ditahan Rp 3,5jt |
+| 2026-12-14 | C0 (kode): PPh di bank categorize, repost jurnal hilang, kategori `payroll`, guard double-journal, error auto-journal ke caller, period lock. Migration belum diterapkan: `2026-12-14-bank-category-payroll.sql`, `2026-12-14-period-lock.sql` |

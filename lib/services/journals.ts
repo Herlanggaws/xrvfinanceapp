@@ -25,6 +25,7 @@ import {
   type DbExecutor,
   type DbTransaction,
 } from "@/lib/journals";
+import { assertPeriodOpen } from "@/lib/journal-guards";
 import { toRupiah } from "@/lib/money";
 import { SYSTEM_ACTOR_ID } from "@/lib/system-actor";
 import { getSettings } from "@/lib/services/settings";
@@ -945,6 +946,8 @@ export async function deleteJournal(journalId: string) {
       `Cannot delete journal with source "${entry.sourceType}". Reverse it or fix the source document instead.`,
     );
   }
+
+  await assertPeriodOpen(entry.entryDate);
 
   await db.delete(journalEntries).where(eq(journalEntries.id, journalId));
   return entry;

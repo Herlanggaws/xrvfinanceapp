@@ -12,6 +12,7 @@ export const BANK_TXN_CATEGORIES = [
   "external_loan",
   "interest",
   "tax",
+  "payroll",
   "other",
 ] as const;
 
@@ -76,12 +77,21 @@ const JOURNAL_BY_CATEGORY: Partial<
     sides: ["DB"],
     memo: "Bank tax / PPh bunga",
   },
+  payroll: {
+    counterpartCode: "5100-99-0115",
+    sides: ["DB"],
+    memo: "Bank payroll (Upah Harian)",
+  },
   interbank: {
     interbank: true,
     sides: ["DB", "CR"],
     memo: "Bank interbank",
   },
 };
+
+export const BANK_CATEGORIES_WITH_JOURNAL_RULE = Object.keys(
+  JOURNAL_BY_CATEGORY,
+) as BankTxnCategory[];
 
 /** Default pair: BCA↔BTN; Kas pairs with BCA. */
 export function interbankCounterpartCode(thisBankCoa: string): string {

@@ -10,10 +10,12 @@ export function SettingsForm({
   companyName,
   defaultYear,
   pphPercent,
+  lockedThrough,
 }: {
   companyName: string;
   defaultYear: number | null;
   pphPercent: string;
+  lockedThrough: string | null;
 }) {
   return (
     <ToastActionForm
@@ -60,6 +62,19 @@ export function SettingsForm({
         />
         <p className="text-xs text-stone-500">
           Applied on P&amp;L as a computed line (not a posted journal).
+        </p>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="lockedThrough">Period locked through</Label>
+        <Input
+          id="lockedThrough"
+          name="lockedThrough"
+          type="date"
+          defaultValue={lockedThrough ?? ""}
+        />
+        <p className="text-xs text-stone-500">
+          Journals, payments, and bank categorization dated on or before this
+          day are rejected. Leave blank to keep every period open.
         </p>
       </div>
       <Button type="submit">Save settings</Button>

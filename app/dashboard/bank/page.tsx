@@ -70,6 +70,7 @@ export default async function BankPage({
     id: inv.id,
     invoiceNumber: inv.invoiceNumber,
     customerName: inv.customer?.name,
+    remaining: inv.amount - inv.amountPaid,
   }));
 
   const { items: txnRows, total, page: currentPage, pageSize: size } = listed;

@@ -70,6 +70,7 @@ const bankCategorySchema = z.enum([
   "other",
   "interest",
   "tax",
+  "payroll",
   "uncategorized",
 ]);
 
@@ -386,11 +387,17 @@ const mcpHandler = createMcpHandler(
       {
         title: "Categorize bank transaction",
         description:
-          "Categorize a bank transaction (also works to correct History). fee/cogs/promo/meals/tools/staff_loan/external_loan/interbank/interest reverse prior bank_txn journals then post a new one; invoice_payment with matchedInvoiceId records payment if not already linked. For interbank, categorize on one side only (BCA↔BTN).",
+          "Categorize a bank transaction (also works to correct History). fee/cogs/promo/meals/tools/payroll (DB only)/staff_loan/external_loan/interbank/interest reverse prior bank_txn journals then post a new one; invoice_payment with matchedInvoiceId records payment if not already linked. For interbank, categorize on one side only (BCA↔BTN).",
         inputSchema: z.object({
           id: z.string().min(1),
           category: bankCategorySchema,
           matchedInvoiceId: z.string().nullable().optional(),
+          taxWithheld: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe("PPh withheld by the customer (invoice_payment only)"),
         }),
       },
       async (input) => {

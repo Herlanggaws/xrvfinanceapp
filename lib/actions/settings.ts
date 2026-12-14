@@ -35,6 +35,7 @@ export async function updateSettingsAction(
       companyName: String(formData.get("companyName") ?? ""),
       defaultYear,
       pphRateBps,
+      lockedThrough: String(formData.get("lockedThrough") ?? "").trim() || null,
     });
 
     revalidatePath("/dashboard");

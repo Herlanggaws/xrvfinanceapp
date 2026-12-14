@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       id?: string;
       category?: string;
       matchedInvoiceId?: string | null;
+      taxWithheld?: number;
     };
 
     if (body.action === "categorize") {
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
         id: body.id ?? "",
         category,
         matchedInvoiceId: body.matchedInvoiceId,
+        taxWithheld: body.taxWithheld,
       });
       return jsonOk(result);
     }
