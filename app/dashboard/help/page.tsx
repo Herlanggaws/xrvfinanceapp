@@ -183,6 +183,35 @@ export default function HelpPage() {
             Filter rekening lewat dropdown Bank account jika perlu.
           </li>
           <li>
+            Setelah import, mutasi baru dicocokkan ke{" "}
+            <GuideLink href="/dashboard/bank/rules">Bank rules</GuideLink>{" "}
+            (tombol <strong className="font-medium text-stone-900">Bank rules</strong>{" "}
+            di halaman Bank). Rule dengan priority tertinggi yang cocok hanya
+            mengisi <em>usulan</em> kategori — mutasi tetap{" "}
+            <BadgeInline>uncategorized</BadgeInline> sampai kamu Save. Di Queue,
+            baris yang punya usulan menampilkan teks{" "}
+            <strong className="font-medium text-stone-900">Proposed</strong>{" "}
+            dan dropdown category sudah terisi usulannya — cek, ubah bila
+            salah, lalu Save. Notifikasi import menyebut berapa baris yang
+            cocok rule.
+          </li>
+          <li>
+            Di Bank rules kamu bisa{" "}
+            <strong className="font-medium text-stone-900">Edit</strong> (pola
+            description tidak peka huruf besar/kecil, tipe{" "}
+            <BadgeInline>contains</BadgeInline> /{" "}
+            <BadgeInline>regex</BadgeInline>, rekening, side, rentang amount,
+            kategori, priority) atau{" "}
+            <strong className="font-medium text-stone-900">Deactivate</strong>{" "}
+            rule yang salah. Kolom Hits = berapa kali rule cocok. Rule dengan{" "}
+            <strong className="font-medium text-stone-900">Auto post</strong>{" "}
+            baru langsung memposting jurnal setelah disetujui minimal 3x (Save
+            manual ke kategori yang sama dengan usulan dihitung 1 approval);
+            mengubah pola/kategori rule mengulang hitungan dari 0. Rule awal
+            dibuat lewat <code>scripts/seed-bank-rules.ts</code> (dry-run
+            dulu).
+          </li>
+          <li>
             Baca kolom side: <BadgeInline>CR</BadgeInline> = uang masuk,{" "}
             <BadgeInline>DB</BadgeInline> = uang keluar.
           </li>

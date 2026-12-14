@@ -17,6 +17,10 @@ import {
   assertNoCrossSourceBankJournal,
   assertPeriodOpen,
 } from "@/lib/journal-guards";
+import {
+  applyBankRules,
+  type ApplyBankRulesResult,
+} from "@/lib/services/bank-rules";
 import { recordPayment } from "@/lib/services/invoices";
 import {
   isJournalAlreadyReversed,
@@ -486,7 +490,7 @@ export async function importBankTransactions(input: {
     .map((l) => l.trim())
     .filter(Boolean);
 
-  let imported = 0;
+  const importedIds: string[] = [];
   let skippedDuplicates = 0;
   let skippedInvalid = 0;
 
@@ -511,17 +515,20 @@ export async function importBankTransactions(input: {
     const externalKey = `${input.bankAccountId}|${txnDate}|${side}|${amount}|${description.slice(0, 80)}`;
 
     try {
-      await db.insert(bankTransactions).values({
-        bankAccountId: input.bankAccountId,
-        txnDate,
-        description,
-        amount,
-        side,
-        category: "uncategorized",
-        externalKey,
-        rawPayload: line,
-      });
-      imported += 1;
+      const [inserted] = await db
+        .insert(bankTransactions)
+        .values({
+          bankAccountId: input.bankAccountId,
+          txnDate,
+          description,
+          amount,
+          side,
+          category: "uncategorized",
+          externalKey,
+          rawPayload: line,
+        })
+        .returning({ id: bankTransactions.id });
+      importedIds.push(inserted.id);
     } catch (error) {
       if (isDuplicateKeyError(error)) {
         skippedDuplicates += 1;
@@ -531,7 +538,29 @@ export async function importBankTransactions(input: {
     }
   }
 
-  return { imported, skippedDuplicates, skippedInvalid };
+  const rules = await applyRulesToImportedRows(importedIds);
+  return {
+    imported: importedIds.length,
+    skippedDuplicates,
+    skippedInvalid,
+    rules,
+  };
+}
+
+/** Rows are already saved, so a rules failure is reported instead of failing the import. */
+async function applyRulesToImportedRows(
+  importedIds: string[],
+): Promise<ApplyBankRulesResult & { error?: string }> {
+  try {
+    return await applyBankRules(importedIds);
+  } catch (error) {
+    return {
+      proposed: 0,
+      autoPosted: 0,
+      autoPostFailures: [],
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 type CategorizeInput = {

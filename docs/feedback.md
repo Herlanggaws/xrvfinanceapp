@@ -2,7 +2,7 @@
 
 Log masalah operasional / data / produk yang ditemukan saat audit, debug, atau review — plus saran fitur yang sebaiknya dibangun. Dokumen ini melengkapi [`IMPROVEMENT-PLAN.md`](./IMPROVEMENT-PLAN.md) (backlog fitur UI/roadmap); **feedback.md** fokus pada **temuan nyata dari buku/data** dan **guardrail** yang mencegah berulang.
 
-**Pembaruan terakhir:** 2026-12-14 (BCA Nov posted)
+**Pembaruan terakhir:** 2026-12-14 (C1 bank rules, kode)
 
 ---
 
@@ -34,6 +34,8 @@ Setiap agent/dev menemukan masalah atau mengusulkan fitur:
 | Upwork via Xerv | Pencairan ke Herlangga = `external_loan` (bukan hutang staff); mirror inbound PayPal/Flip di BTN |
 | Period lock | Setelah buku bulan cocok rekening koran, isi **Period locked through** di Settings. Jurnal/payment/categorize bertanggal ≤ tanggal itu ditolak; koreksi = geser tanggal kunci dulu |
 | Bagi hasil usaha | Bukan cogs — Dr Laba Ditahan `3100-99-0220` / Cr bank; kategori `other` + jurnal manual |
+| Bank rules | Rule hanya **mengusulkan** kategori (`proposed_*`); posting tetap Save manual. `auto_post` hanya untuk yang 100% pasti (fee/interest/tax) dan baru jalan setelah ≥3 approval. Seed rule: **dry-run dulu**, cek kolom `matched`/`agree`, baru `--apply`. Jangan bikin script `post-*.ts` per bulan lagi — tambah/ubah rule |
+| Interbank BTN→BCA | Leg BTN (DB) = `interbank` (posting 2 sisi); leg BCA (CR) = `transfer` (tanpa jurnal). Rule BCA CR **jangan** `interbank` — double-journal |
 
 ---
 
@@ -64,6 +66,8 @@ Setiap agent/dev menemukan masalah atau mengusulkan fitur:
 | FB-2026-12-14-04 | 2026-12-14 | Bank / BCA | Pencatatan BCA Sep 2026 | 65 mutasi; Upwork/Vijay/Mirza return fee; IDCloud rule | `scripts/post-bca-sep-2026.ts --apply`. Upwork 562.577 `external_loan`; Vijay 2,25jt `staff_loan` CR; Mirza CR 225k → `MR-FEE-RETURN-2026-09-21-MIRZA-225000` Dr BCA / Cr cogs; 150k Herlangga = meals reimbursement; gaji Agus/Mirza skip (cair bln berikutnya). Gaji Herlangga Sep sudah `UPAH-2026-09-HERLANGGA` (1jt potong piutang, tidak cair). Buku Sep 30 Rp 6.945.434 vs stmt ~6.945.437 | **Fixed** |
 | FB-2026-12-14-05 | 2026-12-14 | Bank / BCA | Pencatatan BCA Okt 2026 | 39 mutasi; gaji Sep cair 1 Okt; whoosh/Vijay | `scripts/post-bca-oct-2026.ts --apply`. UPAH Agus 600k + Mirza 300k (1 Okt); whoosh 2jt `staff_loan` CR; Vijay 250k CR + ongkos 447.2k `cogs`; David marketing 2jt `cogs`. Buku Okt 31 Rp 176.484 vs stmt ~176.487 | **Fixed** |
 | FB-2026-12-14-06 | 2026-12-14 | Bank / BCA | Pencatatan BCA Nov 2026 | 35 mutasi; bagi hasil ≠ cogs | `scripts/post-bca-nov-2026.ts --apply`. Meta ads `promo`; bagi hasil Agus/Mirza/Herlangga `other` + Dr Laba Ditahan `3100-99-0220` / Cr BCA (BAGI-HASIL-2026-11-24-*); UPAH Agus/Mirza 1 Nov. Buku Nov 30 Rp 2.861.885 vs stmt ~2.861.888 | **Fixed** |
+| FB-2026-12-14-07 | 2026-12-14 | Bank / Rules | Tiap bulan dibukukan lewat script `post-*.ts` dengan mapping di-hardcode; tidak ada rule engine, jadi tiap import mutasi harus dikategorikan ulang dari nol | Mahal (token + waktu); mapping tersebar di 5 script | C1: tabel `bank_rules`, `applyBankRules` (`lib/services/bank-rules.ts`, dipanggil dari `importBankTransactions`), halaman `/dashboard/bank/rules`, seed `scripts/seed-bank-rules.ts`. Kolom `proposed_*` ditambah di `bank_transactions` | **Fixed** (code 2026-12-14; **butuh** `db/migrations/2026-12-14-bank-rules.sql` — query bank gagal sebelum migration jalan; seed belum di-`--apply`) |
+| FB-2026-12-14-08 | 2026-12-14 | Bank / Rules / Interbank | Spec C1 "Transfer BCA↔BTN → `interbank`" bila diterapkan di **kedua** leg akan double-journal: `interbank` memposting dua sisi (BTN→BCA) dan leg BCA CR di script lama sengaja `transfer` | Jurnal kas BCA/BTN ganda kalau proposal di-approve | Seed: BTN DB → `interbank`, BCA CR `ELANG SENANG SEJAH` → `transfer`. Pola deskripsi leg BTN **belum terverifikasi** dari data — cek angka `matched` di dry-run | **Fixed** (seed); verifikasi pola BTN **Open** |
 
 > **Dihapus (superseded Phase 1 reset):** FB-02 (year-close data), FB-03 (reclass pinjaman), FB-04 (plug BTN Feb), FB-05 (double Dr BTN), FB-07 (BIBIT→KAS), FB-08 (FA capitalize) — patch pada DB lama; buku saat ini dari re-import Excel CFO Jun 2026.
 
@@ -85,6 +89,7 @@ Prioritas relatif terhadap pencegahan masalah yang sudah terjadi.
 | FS-2026-09-08-02 | **Piutang non-staff / loan register** — COA + kategori terpisah dari Piutang Karyawan | FB-2026-09-08-03 | — | **Backlog** |
 | FS-2026-09-08-03 | **Bank category payroll** → Upah Harian (+ opsi potong piutang tanpa mutasi kas) | FB-2026-09-08-04 | — | **Done** (code 2026-12-14, sisi DB saja; migration enum belum diterapkan; opsi potong piutang belum) |
 | FS-2026-12-13-01 | **Jurnal kategori yang hilang** — kalau mutasi sudah berkategori tapi jurnal `bank_txn`-nya tidak ada, simpan ulang harus mem-posting, bukan no-op | FB-2026-12-13-01 | — | **Done** (code 2026-12-14: `findCategorizedWithoutJournal()` di `lib/services/bank.ts`; belum ada flag di UI/`summary` C3) |
+| FS-2026-12-14-01 | **Bank rules (C1)** — rule description/amount/side → usulan kategori saat import; `auto_post` setelah ≥3 approval | FB-2026-12-14-07 | C1 (TODO-security) | **Done** (code 2026-12-14; migration + seed belum dijalankan) |
 
 ### P1 — ops lebih rapi
 
@@ -119,6 +124,7 @@ Prioritas relatif terhadap pencegahan masalah yang sudah terjadi.
 | `scripts/post-bca-sep-2026.ts --apply` | BCA Sep 2026 (65 mutasi) + Mirza fee return 225k |
 | `scripts/post-bca-oct-2026.ts --apply` | BCA Okt 2026 (39 mutasi) + UPAH Agus/Mirza gaji Sep cair 1 Okt |
 | `scripts/post-bca-nov-2026.ts --apply` | BCA Nov 2026 (35 mutasi) + UPAH + bagi hasil → Laba Ditahan |
+| `scripts/seed-bank-rules.ts [--apply]` | Seed `bank_rules` (turunan dari mutasi berkategori + mapping tetap). Default dry-run (SELECT saja); `--apply` insert. Butuh migration `2026-12-14-bank-rules.sql` untuk `--apply` |
 | `--apply-close` | Year-close P&L → Laba Ditahan (**bukan** buku hasil Excel import) |
 | `--apply-reclass-loans` | Piutang Lain → Hutang Pinjaman (legacy DB) |
 | `--apply-btn-reconcile` | Reverse duplicate excel vs invoice_payment (legacy DB) |
@@ -157,3 +163,4 @@ Kode terkait: `lib/services/journals.ts` (BS kumulatif, Laba Berjalan adjustment
 | 2026-12-14 | Posted BCA Okt (`scripts/post-bca-oct-2026.ts`): 39 mutasi; UPAH Agus/Mirza 1 Okt |
 | 2026-12-14 | Posted BCA Nov (`scripts/post-bca-nov-2026.ts`): 35 mutasi; bagi hasil → Laba Ditahan Rp 3,5jt |
 | 2026-12-14 | C0 (kode): PPh di bank categorize, repost jurnal hilang, kategori `payroll`, guard double-journal, error auto-journal ke caller, period lock. Migration belum diterapkan: `2026-12-14-bank-category-payroll.sql`, `2026-12-14-period-lock.sql` |
+| 2026-12-14 | C1 (kode): `bank_rules` + kolom `proposed_*` di `bank_transactions`, `applyBankRules` setelah import, `/dashboard/bank/rules`, `scripts/seed-bank-rules.ts` (dry-run default). Migration belum diterapkan: `2026-12-14-bank-rules.sql`. Catatan: BCA CR leg interbank = `transfer`, bukan `interbank` (FB-2026-12-14-08) |

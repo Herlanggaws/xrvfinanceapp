@@ -35,6 +35,9 @@ type BankTxnRowProps = {
     side: string;
     category: string;
     matchedInvoiceId: string | null;
+    proposedCategory?: string | null;
+    proposedInvoiceId?: string | null;
+    proposedReason?: string | null;
     bankAccount?: { name: string } | null;
     matchedInvoice?: {
       id: string;
@@ -46,9 +49,13 @@ type BankTxnRowProps = {
 };
 
 export function BankTxnRow({ txn, openInvoices }: BankTxnRowProps) {
-  const [category, setCategory] = useState(txn.category);
+  const hasPendingProposal =
+    txn.category === "uncategorized" && txn.proposedCategory != null;
+  const [category, setCategory] = useState(
+    hasPendingProposal ? txn.proposedCategory! : txn.category,
+  );
   const [matchedInvoiceId, setMatchedInvoiceId] = useState(
-    txn.matchedInvoiceId ?? "",
+    txn.matchedInvoiceId ?? (hasPendingProposal ? txn.proposedInvoiceId : null) ?? "",
   );
   const [taxWithheld, setTaxWithheld] = useState("");
 
@@ -75,6 +82,13 @@ export function BankTxnRow({ txn, openInvoices }: BankTxnRowProps) {
           {txn.txnDate}
           {txn.bankAccount?.name ? ` · ${txn.bankAccount.name}` : ""}
         </div>
+        {hasPendingProposal ? (
+          <div className="mt-1 text-xs text-amber-700">
+            Proposed: {txn.proposedCategory}
+            {txn.proposedReason ? ` (${txn.proposedReason})` : ""} — Save to
+            approve
+          </div>
+        ) : null}
         {txn.matchedInvoice ? (
           <Link
             href={`/dashboard/invoices/${txn.matchedInvoice.id}`}

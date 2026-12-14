@@ -198,6 +198,33 @@ export const invoicePayments = pgTable(
   (t) => [index("invoice_payments_invoice_idx").on(t.invoiceId)],
 );
 
+export const bankRules = pgTable(
+  "bank_rules",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    bankAccountId: uuid("bank_account_id").references(() => bankAccounts.id),
+    side: bankTxnSideEnum("side"),
+    matchType: text("match_type", { enum: ["contains", "regex"] }).notNull(),
+    pattern: text("pattern").notNull(),
+    amountMin: bigint("amount_min", { mode: "number" }),
+    amountMax: bigint("amount_max", { mode: "number" }),
+    category: bankTxnCategoryEnum("category").notNull(),
+    matchedCustomerId: uuid("matched_customer_id").references(
+      () => customers.id,
+    ),
+    priority: integer("priority").default(100).notNull(),
+    active: boolean("active").default(true).notNull(),
+    autoPost: boolean("auto_post").default(false).notNull(),
+    approvedCount: integer("approved_count").default(0).notNull(),
+    hitCount: integer("hit_count").default(0).notNull(),
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [index("bank_rules_active_priority_idx").on(t.active, t.priority)],
+);
+
 export const bankTransactions = pgTable(
   "bank_transactions",
   {
@@ -214,6 +241,13 @@ export const bankTransactions = pgTable(
       .default("uncategorized")
       .notNull(),
     matchedInvoiceId: uuid("matched_invoice_id").references(() => invoices.id),
+    proposedCategory: bankTxnCategoryEnum("proposed_category"),
+    proposedInvoiceId: uuid("proposed_invoice_id").references(
+      () => invoices.id,
+    ),
+    proposedBy: uuid("proposed_by"),
+    proposedReason: text("proposed_reason"),
+    proposedRuleId: uuid("proposed_rule_id").references(() => bankRules.id),
     externalKey: text("external_key"),
     rawPayload: text("raw_payload"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -273,6 +307,17 @@ export const journalLines = pgTable(
 
 export const bankAccountsRelations = relations(bankAccounts, ({ many }) => ({
   transactions: many(bankTransactions),
+}));
+
+export const bankRulesRelations = relations(bankRules, ({ one }) => ({
+  bankAccount: one(bankAccounts, {
+    fields: [bankRules.bankAccountId],
+    references: [bankAccounts.id],
+  }),
+  matchedCustomer: one(customers, {
+    fields: [bankRules.matchedCustomerId],
+    references: [customers.id],
+  }),
 }));
 
 export const bankTransactionsRelations = relations(

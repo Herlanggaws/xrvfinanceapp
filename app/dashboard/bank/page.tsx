@@ -87,6 +87,9 @@ export default async function BankPage({
         </div>
         <div className="flex items-center gap-3">
           <Button asChild variant="outline">
+            <Link href="/dashboard/bank/rules">Bank rules</Link>
+          </Button>
+          <Button asChild variant="outline">
             <Link href="/dashboard/bank/accounts">Manage accounts</Link>
           </Button>
           {unreconciled > 0 ? (
