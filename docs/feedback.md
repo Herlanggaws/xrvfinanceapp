@@ -2,7 +2,7 @@
 
 Log masalah operasional / data / produk yang ditemukan saat audit, debug, atau review — plus saran fitur yang sebaiknya dibangun. Dokumen ini melengkapi [`IMPROVEMENT-PLAN.md`](./IMPROVEMENT-PLAN.md) (backlog fitur UI/roadmap); **feedback.md** fokus pada **temuan nyata dari buku/data** dan **guardrail** yang mencegah berulang.
 
-**Pembaruan terakhir:** 2026-09-08 (BTN Jul Miliki + gap bank match tanpa PPh)
+**Pembaruan terakhir:** 2026-12-14 (BCA Nov posted)
 
 ---
 
@@ -28,6 +28,11 @@ Setiap agent/dev menemukan masalah atau mengusulkan fitur:
 | Tutup periode | Buku hasil **import Excel**: partial close sudah di JURNAL (`Saldo Berjalan 2025` → Laba Berjalan) — **jangan** `--apply-close`. Year-close script/UI hanya untuk input **manual post-import** |
 | Depresiasi | Stop posting bila **net book value = 0** (Komputer & Peralatan fully dep Aug 2026) |
 | Rekonsiliasi bank | Saldo buku harus cocok rekening koran sebelum plug opening |
+| Gaji Herlangga | **Rp 1.000.000/bulan** — tidak cair; Dr Upah Harian `5100-99-0115` / Cr Piutang Karyawan `1100-99-0131` (ref `UPAH-YYYY-MM-HERLANGGA`) |
+| IDCloudHost | Mutasi tanpa keterangan **`249`** = top-up server → `tools`. Ada nomor invoice di ket = bayar invoice (tetap `tools`) |
+| Vijay | Pelunasan masuk BCA = `staff_loan` CR (mengurangi piutang Herlangga) |
+| Upwork via Xerv | Pencairan ke Herlangga = `external_loan` (bukan hutang staff); mirror inbound PayPal/Flip di BTN |
+| Bagi hasil usaha | Bukan cogs — Dr Laba Ditahan `3100-99-0220` / Cr bank; kategori `other` + jurnal manual |
 
 ---
 
@@ -49,6 +54,15 @@ Setiap agent/dev menemukan masalah atau mengusulkan fitur:
 | FB-2026-09-08-02 | 2026-09-08 | Bank | Kategori `tax` tidak punya journal rule | Mutasi pajak bunga tidak masuk GL | Rule `tax` → `7200-99-0112` di `lib/bank-categories.ts` | **Fixed** |
 | FB-2026-09-08-03 | 2026-09-08 | Bank / Loan | Pinjaman ke pihak luar (Vijay) dipaksa ke `staff_loan` → Piutang Karyawan | Campur piutang staff vs non-staff; sulit rekonsiliasi per orang | Butuh COA/kategori **Piutang lain** atau subledger | **Open** |
 | FB-2026-09-08-04 | 2026-09-08 | Bank / Payroll | Tidak ada kategori bank → **Upah Harian** | Gaji Agus/Mirza di-bypass `other` + jurnal manual | Kategori `payroll`/`salary` auto-journal `5100-99-0115` | **Open** |
+| FB-2026-12-13-01 | 2026-12-13 | Bank / BTN | Mutasi `Pajak (PPh bunga)` 31 Jul 2026 sudah kategori `tax` (Rp 904) tapi tidak ada jurnal | Buku BTN 31 Jul Rp 24.304.401 vs rekening koran Rp 24.303.497,18 (selisih Rp 903,82). Sisa 8 sen = pembulatan `toRupiah` | Post Dr `7200-99-0112` / Cr `1100-99-0112` Rp 904 via `scripts/post-btn-aug-nov-2026.ts` | **Fixed** |
+| FB-2026-12-13-02 | 2026-12-13 | AR / Miliki | `INV/07102026/XRV` PDF grand total Rp 17.850.000; mutasi 3 Nov 2026 Rp 17.081.400 keterangan "Revis" | Memakai PDF membuat piutang sisa Rp 420.000 | Invoice Rp 17.430.000 + PPh 348.600; lunas via script Aug–Nov | **Fixed** |
+| FB-2026-12-13-03 | 2026-12-13 | Bank / BTN | Pencatatan BTN Aug–Nov 2026 | 82 mutasi + 11 invoice | `scripts/post-btn-aug-nov-2026.ts --apply`. Buku Jul 31 match stmt; Nov 30 book Rp 22.236.738 vs stmt ~22.236.736 (pembulatan). `INV/20112026` BL (bayar 1 Des). PayPal/Fliptech → `external_loan` | **Fixed** |
+| FB-2026-12-14-01 | 2026-12-14 | Bank / BTN | Pencatatan BTN Des 1–10 2026 | 10 mutasi; INV/20112026 + INV/05122026 lunas | `scripts/post-btn-dec-2026.ts --apply`. Buku Dec 10 Rp 24.348.365 vs stmt ~24.348.363 | **Fixed** |
+| FB-2026-12-14-02 | 2026-12-14 | Bank / BCA | Pencatatan BCA Aug 2026 + koreksi BTN sepatu | 48 mutasi; fee MR potong piutang; gaji `other`+UPAH | `scripts/post-bca-aug-2026.ts --apply`. BTN 17 Agu 909.040 `tools`→`staff_loan`; `MR-FEE-2026-08-10-HERLANGGA-POTONG` Dr cogs / Cr piutang 2.356.000; UPAH Agus 600k + Mirza 300k. Buku Aug 31 Rp 1.678.373 vs stmt ~1.678.376 | **Fixed** |
+| FB-2026-12-14-03 | 2026-12-14 | Payroll | Gaji Herlangga Rp 1jt/bln belum dibukukan Aug–Des (hanya Jul) | Beban upah understated; piutang overstated | `scripts/post-herlangga-salary-potong.ts --apply`: Aug–Des Dr `5100-99-0115` / Cr `1100-99-0131` tiap akhir bulan. Juli sudah `UPAH-2026-07-HERLANGGA` | **Fixed** |
+| FB-2026-12-14-04 | 2026-12-14 | Bank / BCA | Pencatatan BCA Sep 2026 | 65 mutasi; Upwork/Vijay/Mirza return fee; IDCloud rule | `scripts/post-bca-sep-2026.ts --apply`. Upwork 562.577 `external_loan`; Vijay 2,25jt `staff_loan` CR; Mirza CR 225k → `MR-FEE-RETURN-2026-09-21-MIRZA-225000` Dr BCA / Cr cogs; 150k Herlangga = meals reimbursement; gaji Agus/Mirza skip (cair bln berikutnya). Gaji Herlangga Sep sudah `UPAH-2026-09-HERLANGGA` (1jt potong piutang, tidak cair). Buku Sep 30 Rp 6.945.434 vs stmt ~6.945.437 | **Fixed** |
+| FB-2026-12-14-05 | 2026-12-14 | Bank / BCA | Pencatatan BCA Okt 2026 | 39 mutasi; gaji Sep cair 1 Okt; whoosh/Vijay | `scripts/post-bca-oct-2026.ts --apply`. UPAH Agus 600k + Mirza 300k (1 Okt); whoosh 2jt `staff_loan` CR; Vijay 250k CR + ongkos 447.2k `cogs`; David marketing 2jt `cogs`. Buku Okt 31 Rp 176.484 vs stmt ~176.487 | **Fixed** |
+| FB-2026-12-14-06 | 2026-12-14 | Bank / BCA | Pencatatan BCA Nov 2026 | 35 mutasi; bagi hasil ≠ cogs | `scripts/post-bca-nov-2026.ts --apply`. Meta ads `promo`; bagi hasil Agus/Mirza/Herlangga `other` + Dr Laba Ditahan `3100-99-0220` / Cr BCA (BAGI-HASIL-2026-11-24-*); UPAH Agus/Mirza 1 Nov. Buku Nov 30 Rp 2.861.885 vs stmt ~2.861.888 | **Fixed** |
 
 > **Dihapus (superseded Phase 1 reset):** FB-02 (year-close data), FB-03 (reclass pinjaman), FB-04 (plug BTN Feb), FB-05 (double Dr BTN), FB-07 (BIBIT→KAS), FB-08 (FA capitalize) — patch pada DB lama; buku saat ini dari re-import Excel CFO Jun 2026.
 
@@ -69,6 +83,7 @@ Prioritas relatif terhadap pencegahan masalah yang sudah terjadi.
 | FS-2026-09-08-01 | **Bank match + PPh** — field `taxWithheld` (atau auto 2%) saat categorize `invoice_payment` | FB-2026-09-08-01 | — | **Backlog** |
 | FS-2026-09-08-02 | **Piutang non-staff / loan register** — COA + kategori terpisah dari Piutang Karyawan | FB-2026-09-08-03 | — | **Backlog** |
 | FS-2026-09-08-03 | **Bank category payroll** → Upah Harian (+ opsi potong piutang tanpa mutasi kas) | FB-2026-09-08-04 | — | **Backlog** |
+| FS-2026-12-13-01 | **Jurnal kategori yang hilang** — kalau mutasi sudah berkategori tapi jurnal `bank_txn`-nya tidak ada, simpan ulang harus mem-posting, bukan no-op | FB-2026-12-13-01 | — | **Backlog** |
 
 ### P1 — ops lebih rapi
 
@@ -98,6 +113,11 @@ Prioritas relatif terhadap pencegahan masalah yang sudah terjadi.
 | `npm run db:reset -- --confirm` | Wipe transaksional untuk re-import Excel CFO |
 | `npm run db:import` | Import sheet COA, Detail, JURNAL dari `docs/sources/` |
 | `npm run db:fix-bs` | Audit BS + BTN vs statement + Kas + FA |
+| `scripts/post-bca-aug-2026.ts --apply` | BCA Aug 2026 (48 mutasi) + BTN sepatu→staff_loan + potong piutang fee MR + UPAH Agus/Mirza |
+| `scripts/post-herlangga-salary-potong.ts --apply` | Gaji Herlangga 1jt/bln potong piutang (Aug–Des 2026; Jul sudah ada) |
+| `scripts/post-bca-sep-2026.ts --apply` | BCA Sep 2026 (65 mutasi) + Mirza fee return 225k |
+| `scripts/post-bca-oct-2026.ts --apply` | BCA Okt 2026 (39 mutasi) + UPAH Agus/Mirza gaji Sep cair 1 Okt |
+| `scripts/post-bca-nov-2026.ts --apply` | BCA Nov 2026 (35 mutasi) + UPAH + bagi hasil → Laba Ditahan |
 | `--apply-close` | Year-close P&L → Laba Ditahan (**bukan** buku hasil Excel import) |
 | `--apply-reclass-loans` | Piutang Lain → Hutang Pinjaman (legacy DB) |
 | `--apply-btn-reconcile` | Reverse duplicate excel vs invoice_payment (legacy DB) |
@@ -125,3 +145,13 @@ Kode terkait: `lib/services/journals.ts` (BS kumulatif, Laba Berjalan adjustment
 | 2026-08-28 | Phase 1 **Verified** Jun 2026: 456 jurnal, BS balanced, BTN match rekening koran; FB-13/14 fixed; gap 50k Tome Ame (FB-15) |
 | 2026-09-08 | BTN Jul full; BCA Jul poin 1–4 (interbank/MR/cogs/upah/staff_loan/Vijay/gaji Herlangga potong piutang); FB/FS piutang non-staff + payroll |
 | 2026-09-08 | MCP 1.1: `get_general_ledger`, `list_accounts`, `get_balance_sheet`, `list_journals` filtered; Hermes skill/SOUL |
+| 2026-12-13 | BTN 31 Jul: pajak bunga Rp 904 ada di mutasi bank, jurnal belum terbit; selisih buku vs koran Rp 903,82 |
+| 2026-12-13 | `INV/07102026/XRV`: nominal buku Rp 17.430.000 sesuai mutasi 3 Nov, bukan PDF Rp 17.850.000 |
+| 2026-12-13 | Posted BTN Aug–Nov 2026 (`scripts/post-btn-aug-nov-2026.ts`): 82 mutasi, 11 invoice, Jul tax fixed |
+| 2026-12-14 | Posted BTN Dec 1–10 (`scripts/post-btn-dec-2026.ts`): 10 mutasi, INV/20112026+05122026 L |
+| 2026-12-14 | Posted BCA Aug (`scripts/post-bca-aug-2026.ts`): 48 mutasi; sepatu BTN→staff_loan; potong piutang Herlangga 2.356.000; UPAH Agus/Mirza |
+| 2026-12-14 | Kebijakan gaji Herlangga 1jt/bln potong piutang; backfill Aug–Des (`scripts/post-herlangga-salary-potong.ts`) |
+| 2026-12-14 | Posted BCA Sep (`scripts/post-bca-sep-2026.ts`): 65 mutasi; rule IDCloud/Upwork/Vijay; Mirza fee return 225k |
+| 2026-12-14 | Panduan: catat gaji Herlangga 1jt/bln potong Piutang Karyawan (tidak cair) di section Jurnal |
+| 2026-12-14 | Posted BCA Okt (`scripts/post-bca-oct-2026.ts`): 39 mutasi; UPAH Agus/Mirza 1 Okt |
+| 2026-12-14 | Posted BCA Nov (`scripts/post-bca-nov-2026.ts`): 35 mutasi; bagi hasil → Laba Ditahan Rp 3,5jt |

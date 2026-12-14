@@ -274,6 +274,22 @@ export default function HelpPage() {
             Reverse entry dipakai untuk membatalkan jurnal tanpa menghapus
             history.
           </li>
+          <li>
+            Gaji Herlangga:{" "}
+            <strong className="font-medium text-stone-900">
+              Rp 1.000.000/bulan
+            </strong>
+            , tidak cair — jurnal manual tiap akhir bulan Dr Upah Harian / Cr
+            Piutang Karyawan (ref{" "}
+            <BadgeInline>UPAH-YYYY-MM-HERLANGGA</BadgeInline>, memo wajib
+            menyebut potong hutang/piutang). Bukan mutasi bank.
+          </li>
+          <li>
+            Bagi hasil usaha (sharing profit): bukan{" "}
+            <BadgeInline>cogs</BadgeInline>. Kategori bank{" "}
+            <BadgeInline>other</BadgeInline> lalu jurnal manual Dr Laba Ditahan
+            / Cr bank.
+          </li>
         </ol>
       </GuideSection>
 
